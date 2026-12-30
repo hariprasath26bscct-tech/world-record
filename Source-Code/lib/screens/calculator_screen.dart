@@ -74,6 +74,9 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _refreshAutomaticNightCharge();
+      if (_isWaitingTimerRunning && mounted) {
+        setState(_syncWaitingMinutesField);
+      }
     }
   }
 
@@ -111,8 +114,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     if (!_hasWaitingTimerStarted) {
       return _readNumber(_waitingMinutesController)!;
     }
-    return _waitingBaseMinutes +
-        _waitingStopwatch.elapsedMilliseconds / Duration.millisecondsPerMinute;
+    return _waitingBaseMinutes + _waitingStopwatch.elapsed.inSeconds / 60.0;
   }
 
   String _formatTimer(Duration elapsed) {
@@ -138,7 +140,10 @@ class _CalculatorScreenState extends State<CalculatorScreen>
         _result = null;
       });
     });
-    setState(() => _isWaitingTimerRunning = true);
+    setState(() {
+      _isWaitingTimerRunning = true;
+      _result = null;
+    });
   }
 
   void _pauseWaitingTimer() {

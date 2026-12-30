@@ -163,6 +163,56 @@ void main() {
     expect(find.text('Negative values are not allowed'), findsOneWidget);
   });
 
+  testWidgets('Waiting timer adds its elapsed charge to the fare', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const FairAutoApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tariff setting'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(4), '60');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Enable night charge'));
+    await tester.tap(find.text('Enable night charge'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).last, const Offset(0, -700));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save tariff settings'));
+    await tester.tap(find.text('Save tariff settings'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Calculate'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(0), '1');
+    await tester.enterText(find.byType(TextFormField).at(1), '60');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Start'));
+    await tester.tap(find.text('Start'));
+    await tester.pump(const Duration(seconds: 30));
+
+    expect(find.text('00:00:30'), findsOneWidget);
+    await tester.tap(find.text('Pause'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextFormField>(find.byType(TextFormField).at(2))
+          .controller
+          ?.text,
+      '0.500',
+    );
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, -650));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('See my fare estimate'));
+    await tester.tap(find.text('See my fare estimate'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('₹30'), findsNWidgets(2));
+    expect(find.text('₹60'), findsNWidgets(2));
+  });
+
   testWidgets('Reset trip details clears inputs and the fare result', (
     tester,
   ) async {
