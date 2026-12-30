@@ -35,6 +35,15 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(covariant CalculatorScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tariff.nightChargeEnabled &&
+        !widget.tariff.nightChargeEnabled) {
+      _isNightRide = false;
+    }
+  }
+
   double? _readNumber(TextEditingController controller) =>
       double.tryParse(controller.text.trim());
 
@@ -64,14 +73,15 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
             : 0);
     final withWaiting =
         meterFare + waitingMinutes * tariff.waitingChargePerMinute;
+    final nightChargeApplies = _isNightRide && tariff.nightChargeEnabled;
     final result = FareCheck(
       distanceKm: distance,
       quotedFare: quotedFare,
       estimatedFare:
           withWaiting *
-          (_isNightRide ? 1 + tariff.nightSurchargePercent / 100 : 1),
+          (nightChargeApplies ? 1 + tariff.nightSurchargePercent / 100 : 1),
       waitingMinutes: waitingMinutes,
-      isNightRide: _isNightRide,
+      isNightRide: nightChargeApplies,
       checkedAt: DateTime.now(),
     );
 
@@ -83,8 +93,17 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final tariff = widget.tariff;
+    final nightStart = TimeOfDay(
+      hour: tariff.nightStartMinuteOfDay ~/ 60,
+      minute: tariff.nightStartMinuteOfDay % 60,
+    ).format(context);
+    final nightEnd = TimeOfDay(
+      hour: tariff.nightEndMinuteOfDay ~/ 60,
+      minute: tariff.nightEndMinuteOfDay % 60,
+    ).format(context);
     return SafeArea(
       child: ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
         children: [
           Text(
@@ -168,15 +187,19 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                       color: colors.primary,
                     ),
                     title: const Text(
-                      'Night ride',
+                      'Night charge',
                       style: TextStyle(fontWeight: FontWeight.w600),
                     ),
                     subtitle: Text(
-                      'Adds ${tariff.nightSurchargePercent.toStringAsFixed(0)}% '
-                      'surcharge to the estimate',
+                      tariff.nightChargeEnabled
+                          ? 'Adds ${tariff.nightSurchargePercent.toStringAsFixed(0)}% '
+                                'from $nightStart to $nightEnd'
+                          : 'Disabled in tariff settings',
                     ),
-                    value: _isNightRide,
-                    onChanged: (value) => setState(() => _isNightRide = value),
+                    value: tariff.nightChargeEnabled && _isNightRide,
+                    onChanged: tariff.nightChargeEnabled
+                        ? (value) => setState(() => _isNightRide = value)
+                        : null,
                   ),
                 ),
               ],

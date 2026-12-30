@@ -23,6 +23,9 @@ class _TariffScreenState extends State<TariffScreen> {
   late final TextEditingController _perKmController;
   late final TextEditingController _nightSurchargeController;
   late final TextEditingController _waitingChargeController;
+  bool _nightChargeEnabled = true;
+  late int _nightStartMinuteOfDay;
+  late int _nightEndMinuteOfDay;
 
   @override
   void initState() {
@@ -42,6 +45,9 @@ class _TariffScreenState extends State<TariffScreen> {
     _waitingChargeController = TextEditingController(
       text: _format(widget.tariff.waitingChargePerMinute),
     );
+    _nightChargeEnabled = widget.tariff.nightChargeEnabled;
+    _nightStartMinuteOfDay = widget.tariff.nightStartMinuteOfDay;
+    _nightEndMinuteOfDay = widget.tariff.nightEndMinuteOfDay;
   }
 
   @override
@@ -56,6 +62,33 @@ class _TariffScreenState extends State<TariffScreen> {
 
   String _format(double value) =>
       value == value.roundToDouble() ? value.toStringAsFixed(0) : '$value';
+
+  String _formatTime(int minuteOfDay) => TimeOfDay(
+    hour: minuteOfDay ~/ 60,
+    minute: minuteOfDay % 60,
+  ).format(context);
+
+  Future<void> _pickNightTime({required bool isStart}) async {
+    final currentMinute = isStart
+        ? _nightStartMinuteOfDay
+        : _nightEndMinuteOfDay;
+    final pickedTime = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+        hour: currentMinute ~/ 60,
+        minute: currentMinute % 60,
+      ),
+    );
+    if (pickedTime == null || !mounted) return;
+    setState(() {
+      final minuteOfDay = pickedTime.hour * 60 + pickedTime.minute;
+      if (isStart) {
+        _nightStartMinuteOfDay = minuteOfDay;
+      } else {
+        _nightEndMinuteOfDay = minuteOfDay;
+      }
+    });
+  }
 
   String? _validateAmount(String? value) {
     final number = double.tryParse(value?.trim() ?? '');
@@ -76,6 +109,9 @@ class _TariffScreenState extends State<TariffScreen> {
           nightSurchargePercent: double.parse(
             _nightSurchargeController.text.trim(),
           ),
+          nightChargeEnabled: _nightChargeEnabled,
+          nightStartMinuteOfDay: _nightStartMinuteOfDay,
+          nightEndMinuteOfDay: _nightEndMinuteOfDay,
           waitingChargePerMinute: double.parse(
             _waitingChargeController.text.trim(),
           ),
@@ -180,6 +216,53 @@ class _TariffScreenState extends State<TariffScreen> {
                     }
                     return null;
                   },
+                ),
+                Card(
+                  child: SwitchListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 15),
+                    secondary: Icon(
+                      Icons.nightlight_outlined,
+                      color: colors.primary,
+                    ),
+                    title: const Text(
+                      'Enable night charge',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      'Available ${_formatTime(_nightStartMinuteOfDay)}–'
+                      '${_formatTime(_nightEndMinuteOfDay)}',
+                    ),
+                    value: _nightChargeEnabled,
+                    onChanged: (value) =>
+                        setState(() => _nightChargeEnabled = value),
+                  ),
+                ),
+                Card(
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.wb_twilight_outlined),
+                        title: const Text('Night charge starts'),
+                        trailing: Text(
+                          _formatTime(_nightStartMinuteOfDay),
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        onTap: () => _pickNightTime(isStart: true),
+                      ),
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                      ListTile(
+                        leading: const Icon(Icons.wb_twilight),
+                        title: const Text('Night charge ends'),
+                        trailing: Text(
+                          _formatTime(_nightEndMinuteOfDay),
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        onTap: () => _pickNightTime(isStart: false),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 13),
                 _TariffField(

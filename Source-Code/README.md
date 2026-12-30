@@ -9,6 +9,6 @@ flutter pub get
 flutter run
 ```
 
-The home screen links to fare calculation, tariff settings, recent checks, and ride guidance. Update the sample minimum fare, included distance, per-kilometre charge, night surcharge, and per-minute waiting charge to match local rates. Enter waiting time during a fare check to include the waiting charge. Recent checks and tariff settings are kept in memory while the app is open.
+The home screen links to fare calculation, tariff settings, recent checks, and ride guidance. Update the sample minimum fare, included distance, per-kilometre charge, night surcharge, night-charge switch and hours, and per-minute waiting charge to match local rates. The estimate is the minimum fare plus charges for distance beyond the included kilometres, plus waiting charges; the configured night surcharge is applied to that subtotal when enabled for the ride. Tariff settings are saved on the device; recent fare checks remain in memory while the app is open.
 
 All rates are examples and are not official fare guidance.

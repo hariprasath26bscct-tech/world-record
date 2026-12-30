@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -34,13 +36,13 @@ class _FairAutoAppState extends State<FairAutoApp> {
     try {
       final preferences = await SharedPreferences.getInstance();
       final savedTariff = preferences.getString('fair_auto_tariff');
+      final tariffData = savedTariff == null ? null : jsonDecode(savedTariff);
+      if (tariffData != null && tariffData is! Map<String, dynamic>) {
+        throw const FormatException('Saved tariff settings are invalid');
+      }
       final tariff = savedTariff == null
           ? const FareTariff()
-          : FareTariff.fromJson(
-              Map<String, dynamic>.from(
-                jsonDecode(savedTariff) as Map,
-              ),
-            );
+          : FareTariff.fromJson(tariffData);
       if (!mounted) return;
       setState(() {
         _tariff = tariff;
@@ -85,10 +87,7 @@ class _FairAutoAppState extends State<FairAutoApp> {
         onTariffSettings: () => setState(() => _selectedIndex = 2),
         onCheckSaved: _saveCheck,
       ),
-      TariffScreen(
-        tariff: _tariff,
-        onTariffChanged: _saveTariff,
-      ),
+      TariffScreen(tariff: _tariff, onTariffChanged: _saveTariff),
       HistoryScreen(checks: _history),
       const GuideScreen(),
     ];
@@ -116,10 +115,7 @@ class _FairAutoAppState extends State<FairAutoApp> {
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 8),
-                      Text(
-                        '$_tariffLoadError',
-                        textAlign: TextAlign.center,
-                      ),
+                      Text('$_tariffLoadError', textAlign: TextAlign.center),
                       const SizedBox(height: 16),
                       FilledButton(
                         onPressed: () {

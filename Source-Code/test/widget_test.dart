@@ -1,11 +1,31 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rainwater_calculator/app.dart';
+import 'package:rainwater_calculator/models/fare_tariff.dart';
 
 void main() {
+  test('Tariff serialization retains night charge state and hours', () {
+    const tariff = FareTariff(
+      nightChargeEnabled: false,
+      nightStartMinuteOfDay: 21 * 60 + 30,
+      nightEndMinuteOfDay: 6 * 60 + 15,
+    );
+    final restored = FareTariff.fromJson(tariff.toJson());
+
+    expect(restored.nightChargeEnabled, isFalse);
+    expect(restored.nightStartMinuteOfDay, 21 * 60 + 30);
+    expect(restored.nightEndMinuteOfDay, 6 * 60 + 15);
+  });
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets('Fair auto shell renders the fare-checking tabs', (tester) async {
     await tester.pumpWidget(const FairAutoApp());
+    await tester.pumpAndSettle();
     expect(find.text('fair auto'), findsOneWidget);
     expect(find.text('Calculate fare'), findsOneWidget);
     expect(find.text('Tariff setting'), findsOneWidget);
@@ -17,11 +37,17 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(const FairAutoApp());
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Calculate fare'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextFormField).at(0), '2.5');
     await tester.enterText(find.byType(TextFormField).at(1), '48');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -450));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('See my fare estimate'));
     await tester.tap(find.text('See my fare estimate'));
     await tester.pumpAndSettle();
 
@@ -39,10 +65,13 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(const FairAutoApp());
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Tariff setting'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, '50');
     await tester.enterText(find.byType(TextFormField).at(4), '2');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).last, const Offset(0, -700));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Save tariff settings'));
@@ -57,10 +86,66 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(0), '1');
     await tester.enterText(find.byType(TextFormField).at(1), '50');
     await tester.enterText(find.byType(TextFormField).at(2), '10');
-    await tester.tap(find.text('Night ride'));
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Night charge'));
+    await tester.tap(find.text('Night charge'));
+    await tester.drag(find.byType(ListView).first, const Offset(0, -450));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('See my fare estimate'));
     await tester.tap(find.text('See my fare estimate'));
     await tester.pumpAndSettle();
 
     expect(find.text('₹84'), findsOneWidget);
+  });
+
+  testWidgets('Tariff settings remain after restarting the app', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const FairAutoApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tariff setting'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, '61');
+    await tester.enterText(find.byType(TextFormField).at(4), '3.5');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Enable night charge'));
+    await tester.tap(find.text('Enable night charge'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).last, const Offset(0, -700));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save tariff settings'));
+    await tester.tap(find.text('Save tariff settings'));
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(const FairAutoApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tariff'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<TextFormField>(find.byType(TextFormField).first)
+          .controller
+          ?.text,
+      '61',
+    );
+    expect(
+      tester
+          .widget<TextFormField>(find.byType(TextFormField).at(4))
+          .controller
+          ?.text,
+      '3.5',
+    );
+    expect(
+      tester
+          .widget<SwitchListTile>(
+            find.widgetWithText(SwitchListTile, 'Enable night charge'),
+          )
+          .value,
+      isFalse,
+    );
   });
 }
