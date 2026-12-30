@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rainwater_calculator/app.dart';
 import 'package:rainwater_calculator/models/fare_check.dart';
 import 'package:rainwater_calculator/models/fare_tariff.dart';
+import 'package:rainwater_calculator/screens/show_drive_screen.dart';
 
 void main() {
   test('Fare verdict distinguishes fair, slightly high, and overcharged', () {
@@ -48,6 +49,25 @@ void main() {
     expect(check.priceDifferencePercent, isNull);
   });
 
+  test('Fare checks calculate the per-person amount for three passengers', () {
+    final check = FareCheck(
+      distanceKm: 1,
+      quotedFare: 60,
+      baseFare: 90,
+      distanceFare: 0,
+      nightCharge: 0,
+      waitingCharge: 0,
+      estimatedFare: 90,
+      waitingMinutes: 0,
+      isNightRide: false,
+      checkedAt: DateTime(2026),
+      passengerCount: 3,
+    );
+
+    expect(check.estimatedFarePerPerson, 30);
+    expect(check.quotedFarePerPerson, 20);
+  });
+
   test('Tariff serialization retains night charge state and hours', () {
     const tariff = FareTariff(
       nightChargeEnabled: false,
@@ -85,6 +105,95 @@ void main() {
     expect(find.text('Tariff setting'), findsOneWidget);
     expect(find.text('History'), findsNWidgets(2));
     expect(find.text('Help'), findsNWidgets(2));
+  });
+
+  testWidgets('Calculator offers Tamil voice input selection', (tester) async {
+    await tester.pumpWidget(const FairAutoApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Calculate fare'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Voice input language'), findsOneWidget);
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('தமிழ்').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('தமிழ்'), findsOneWidget);
+  });
+
+  testWidgets('Live drive screen updates the large fare and shows SOS', (
+    tester,
+  ) async {
+    final fare = ValueNotifier<double>(100);
+    final distance = ValueNotifier<double>(2.5);
+    final farePerPerson = ValueNotifier<double>(50);
+    final passengerCount = ValueNotifier<int>(2);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ShowDriveScreen(
+          estimatedFare: fare,
+          distanceKm: distance,
+          farePerPerson: farePerPerson,
+          passengerCount: passengerCount,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('₹100'), findsOneWidget);
+    expect(find.text('₹50 each · 2 passengers'), findsOneWidget);
+    expect(find.text('SOS'), findsOneWidget);
+    fare.value = 140;
+    await tester.pump();
+    expect(find.text('₹140'), findsOneWidget);
+
+    fare.dispose();
+    distance.dispose();
+    farePerPerson.dispose();
+    passengerCount.dispose();
+  });
+
+  testWidgets('Fare estimate displays the selected passenger split', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const FairAutoApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Calculate fare'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SegmentedButton<int>),
+        matching: find.text('3'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextFormField).at(0), '1');
+    await tester.enterText(find.byType(TextFormField).at(1), '60');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    final nightChargeSwitch = find.widgetWithText(
+      SwitchListTile,
+      'Night charge',
+    );
+    if (tester.widget<SwitchListTile>(nightChargeSwitch).value) {
+      await tester.tap(find.text('Night charge'));
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(find.text('See my fare estimate'));
+    await tester.tap(find.text('See my fare estimate'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('₹10 per person (3 passengers)'), findsOneWidget);
+    expect(
+      find.text('Driver’s price per person (3 passengers)'),
+      findsOneWidget,
+    );
+    expect(find.text('₹20'), findsOneWidget);
   });
 
   testWidgets('Fare calculator estimates and saves a quoted ride', (
