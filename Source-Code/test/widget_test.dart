@@ -24,6 +24,28 @@ void main() {
     expect(checkWithQuote(105).verdict, 'Fair');
     expect(checkWithQuote(115).verdict, 'Slightly high');
     expect(checkWithQuote(125).verdict, 'Overcharged');
+    expect(checkWithQuote(115).priceDifference, 15);
+    expect(checkWithQuote(115).priceDifferencePercent, 15);
+    expect(checkWithQuote(80).priceDifferencePercent, -20);
+    expect(checkWithQuote(0).priceDifferencePercent, -100);
+  });
+
+  test('Difference percentage is unavailable for a zero estimate', () {
+    final check = FareCheck(
+      distanceKm: 1,
+      quotedFare: 10,
+      baseFare: 0,
+      distanceFare: 0,
+      nightCharge: 0,
+      waitingCharge: 0,
+      estimatedFare: 0,
+      waitingMinutes: 0,
+      isNightRide: false,
+      checkedAt: DateTime(2026),
+    );
+
+    expect(check.priceDifference, 10);
+    expect(check.priceDifferencePercent, isNull);
   });
 
   test('Tariff serialization retains night charge state and hours', () {
@@ -100,6 +122,7 @@ void main() {
     expect(find.text('₹30'), findsOneWidget);
     expect(find.text('₹18'), findsOneWidget);
     expect(find.text('₹48'), findsOneWidget);
+    expect(find.text('₹0 (0.0%) matches estimate'), findsOneWidget);
     expect(find.text('Fair'), findsOneWidget);
 
     await tester.tap(find.text('History'));
@@ -233,6 +256,7 @@ void main() {
     expect(find.text('₹50'), findsOneWidget);
     expect(find.text('₹20'), findsOneWidget);
     expect(find.text('₹14'), findsOneWidget);
+    expect(find.text('-₹34 (-40.5%) below estimate'), findsOneWidget);
     expect(find.text('₹84'), findsOneWidget);
   });
 

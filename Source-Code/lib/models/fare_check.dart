@@ -25,6 +25,9 @@ class FareCheck {
 
   double get fairMinimum => estimatedFare * 0.9;
   double get fairMaximum => estimatedFare * 1.1;
+  double get priceDifference => quotedFare - estimatedFare;
+  double? get priceDifferencePercent =>
+      estimatedFare == 0 ? null : priceDifference / estimatedFare * 100;
 
   String get verdict {
     if (quotedFare > estimatedFare * 1.2) return 'Overcharged';

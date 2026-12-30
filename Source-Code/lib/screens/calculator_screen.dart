@@ -26,6 +26,12 @@ String _formatCurrency(double amount) {
   return '₹${amount.toStringAsFixed(decimalPlaces)}';
 }
 
+String _formatSignedCurrency(double amount) {
+  if (amount == 0) return _formatCurrency(amount);
+  final sign = amount > 0 ? '+' : '-';
+  return '$sign${_formatCurrency(amount.abs())}';
+}
+
 class _CalculatorScreenState extends State<CalculatorScreen>
     with WidgetsBindingObserver {
   final _formKey = GlobalKey<FormState>();
@@ -381,6 +387,12 @@ class _ResultCard extends StatelessWidget {
         : slightlyHigh
         ? colors.onTertiaryContainer
         : colors.onSecondaryContainer;
+    final differencePercent = result.priceDifferencePercent;
+    final differenceDirection = result.priceDifference > 0
+        ? 'above estimate'
+        : result.priceDifference < 0
+        ? 'below estimate'
+        : 'matches estimate';
 
     return Card(
       color: background,
@@ -414,6 +426,23 @@ class _ResultCard extends StatelessWidget {
               'Driver’s price: ${_formatCurrency(result.quotedFare)}',
               style: Theme.of(context).textTheme.bodyMedium
                   ?.copyWith(color: foreground, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Difference from estimate',
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: foreground, fontWeight: FontWeight.w700),
+            ),
+            Text(
+              differencePercent == null
+                  ? '${_formatSignedCurrency(result.priceDifference)} '
+                        '(percentage unavailable; estimate is zero)'
+                  : '${_formatSignedCurrency(result.priceDifference)} '
+                        '(${result.priceDifference > 0 ? '+' : ''}'
+                        '${differencePercent.toStringAsFixed(1)}%) '
+                        '$differenceDirection',
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: foreground),
             ),
             const SizedBox(height: 8),
             Text(
