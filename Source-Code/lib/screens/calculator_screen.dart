@@ -1,9 +1,14 @@
 import 'dart:async';
 
+import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:speech_to_text/speech_to_text.dart' as speech;
 
 import '../models/fare_check.dart';
 import '../models/fare_tariff.dart';
+import '../services/device_location.dart';
+import 'route_picker_screen.dart';
+import 'show_drive_screen.dart';
 
 class CalculatorScreen extends StatefulWidget {
   const CalculatorScreen({
@@ -38,11 +43,25 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   final _distanceController = TextEditingController();
   final _quotedFareController = TextEditingController();
   final _waitingMinutesController = TextEditingController(text: '0');
+  final speech.SpeechToText _speech = speech.SpeechToText();
+  final ValueNotifier<double> _liveDistanceKm = ValueNotifier(0);
+  final ValueNotifier<double> _liveEstimatedFare = ValueNotifier(0);
   Duration _waitingElapsed = Duration.zero;
+  Position? _lastGpsPosition;
+  StreamSubscription<Position>? _gpsSubscription;
+  TextEditingController? _voiceTarget;
   bool _isNightRide = false;
   bool _hasManualNightOverride = false;
   bool _hasWaitingTimerStarted = false;
   bool _isWaitingTimerRunning = false;
+  bool _isGpsTripActive = false;
+  bool _isStartingGpsTrip = false;
+  bool _isSpeechAvailable = false;
+  bool _isSpeechInitializing = false;
+  bool _isListening = false;
+  String _speechLanguage = 'en';
+  String? _voiceError;
+  String? _gpsError;
   Timer? _nightChargeTimer;
   Timer? _waitingTimer;
   double _waitingBaseMinutes = 0;
@@ -53,9 +72,13 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     WidgetsBinding.instance.removeObserver(this);
     _nightChargeTimer?.cancel();
     _waitingTimer?.cancel();
+    unawaited(_gpsSubscription?.cancel());
+    if (_speech.isListening) unawaited(_speech.cancel());
     _distanceController.dispose();
     _quotedFareController.dispose();
     _waitingMinutesController.dispose();
+    _liveDistanceKm.dispose();
+    _liveEstimatedFare.dispose();
     super.dispose();
   }
 
@@ -139,6 +162,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
         _syncWaitingMinutesField();
         _result = null;
       });
+      _updateLiveEstimate();
     });
     setState(() {
       _isWaitingTimerRunning = true;
@@ -180,6 +204,8 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     FocusScope.of(context).unfocus();
     _formKey.currentState?.reset();
     _waitingTimer?.cancel();
+    unawaited(_gpsSubscription?.cancel());
+    _gpsSubscription = null;
     _distanceController.clear();
     _quotedFareController.clear();
     _waitingMinutesController.text = '0';
@@ -191,7 +217,281 @@ class _CalculatorScreenState extends State<CalculatorScreen>
       _isWaitingTimerRunning = false;
       _waitingBaseMinutes = 0;
       _waitingElapsed = Duration.zero;
+      _isGpsTripActive = false;
+      _lastGpsPosition = null;
+      _gpsError = null;
     });
+    _liveDistanceKm.value = 0;
+    _liveEstimatedFare.value = 0;
+  }
+
+  double _estimatedFareFor(double distanceKm, double waitingMinutes) {
+    final tariff = widget.tariff;
+    final distanceFare = distanceKm > tariff.includedKm
+        ? (distanceKm - tariff.includedKm) * tariff.perKm
+        : 0.0;
+    final subtotal =
+        tariff.minimumFare +
+        distanceFare +
+        waitingMinutes * tariff.waitingChargePerMinute;
+    final nightChargeApplies = _isNightRide && tariff.nightChargeEnabled;
+    return nightChargeApplies
+        ? subtotal * (1 + tariff.nightSurchargePercent / 100)
+        : subtotal;
+  }
+
+  void _updateLiveEstimate() {
+    final distanceKm = _liveDistanceKm.value;
+    final waitingMinutes =
+        _hasWaitingTimerStarted
+            ? _waitingMinutes
+            : double.tryParse(_waitingMinutesController.text.trim()) ?? 0;
+    _liveEstimatedFare.value = _estimatedFareFor(
+      distanceKm,
+      waitingMinutes,
+    );
+  }
+
+  Future<void> _openRoutePicker() async {
+    final distance = await Navigator.of(context).push<double>(
+      MaterialPageRoute<double>(
+        builder: (_) => const RoutePickerScreen(),
+      ),
+    );
+    if (!mounted || distance == null) return;
+    setState(() {
+      _distanceController.text = distance.toStringAsFixed(3);
+      _result = null;
+    });
+  }
+
+  Future<void> _startGpsTrip() async {
+    setState(() {
+      _isStartingGpsTrip = true;
+      _gpsError = null;
+    });
+    try {
+      final start = await DeviceLocation.currentPosition();
+      if (!mounted) return;
+      await _gpsSubscription?.cancel();
+      _lastGpsPosition = start;
+      _liveDistanceKm.value = 0;
+      _distanceController.text = '0.000';
+      _updateLiveEstimate();
+      setState(() {
+        _isGpsTripActive = true;
+        _result = null;
+      });
+      _gpsSubscription = Geolocator.getPositionStream(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 5,
+        ),
+      ).listen(
+        _recordGpsPosition,
+        onError: (Object error) {
+          if (!mounted) return;
+          setState(() {
+            _gpsError = 'GPS tracking stopped. Check location services.';
+            _isGpsTripActive = false;
+          });
+        },
+      );
+    } on Exception catch (error) {
+      if (mounted) {
+        setState(
+          () => _gpsError = error.toString().replaceFirst('Exception: ', ''),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isStartingGpsTrip = false);
+    }
+  }
+
+  void _recordGpsPosition(Position position) {
+    if (!mounted || !_isGpsTripActive || position.accuracy > 50) return;
+    final previous = _lastGpsPosition;
+    _lastGpsPosition = position;
+    if (previous == null) return;
+    final movedMeters = Geolocator.distanceBetween(
+      previous.latitude,
+      previous.longitude,
+      position.latitude,
+      position.longitude,
+    );
+    if (movedMeters < 3) return;
+    _liveDistanceKm.value += movedMeters / 1000;
+    final distance = _liveDistanceKm.value;
+    _distanceController.value = TextEditingValue(
+      text: distance.toStringAsFixed(3),
+      selection: TextSelection.collapsed(offset: distance.toStringAsFixed(3).length),
+    );
+    _updateLiveEstimate();
+    setState(() => _result = null);
+  }
+
+  Future<void> _stopGpsTrip() async {
+    await _gpsSubscription?.cancel();
+    _gpsSubscription = null;
+    if (!mounted) return;
+    setState(() => _isGpsTripActive = false);
+  }
+
+  Future<void> _showDriveScreen() {
+    return Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ShowDriveScreen(
+          estimatedFare: _liveEstimatedFare,
+          distanceKm: _liveDistanceKm,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _startVoiceInput(TextEditingController controller) async {
+    setState(() {
+      _voiceError = null;
+      _isSpeechInitializing = true;
+    });
+    try {
+      if (_speech.isListening) await _speech.stop();
+      if (!_isSpeechAvailable) {
+        _isSpeechAvailable = await _speech.initialize(
+          onStatus: (status) {
+            if (!mounted) return;
+            setState(() => _isListening = status == 'listening');
+          },
+          onError: (error) {
+            if (!mounted) return;
+            setState(() {
+              _isListening = false;
+              _voiceError = 'Voice input error: ${error.errorMsg}';
+            });
+          },
+        );
+      }
+      if (!_isSpeechAvailable) {
+        throw Exception('Speech recognition is not available on this device.');
+      }
+      final locales = await _speech.locales();
+      final languagePrefix = _speechLanguage == 'ta' ? 'ta' : 'en';
+      final matchingLocales = locales
+          .where(
+            (locale) =>
+                locale.localeId.toLowerCase().startsWith(languagePrefix),
+          )
+          .toList();
+      if (matchingLocales.isEmpty) {
+        throw Exception(
+          '${_speechLanguage == 'ta' ? 'Tamil' : 'English'} speech recognition '
+          'is not installed on this device.',
+        );
+      }
+      matchingLocales.sort((a, b) {
+        final aIndia = a.localeId.toLowerCase().contains('_in');
+        final bIndia = b.localeId.toLowerCase().contains('_in');
+        return aIndia == bIndia ? 0 : (aIndia ? -1 : 1);
+      });
+      _voiceTarget = controller;
+      await _speech.listen(
+        localeId: matchingLocales.first.localeId,
+        listenOptions: speech.SpeechListenOptions(
+          partialResults: true,
+          listenFor: const Duration(seconds: 20),
+          pauseFor: const Duration(seconds: 3),
+        ),
+        onResult: (result) {
+          final number = _parseSpokenNumber(result.recognizedWords);
+          if (number == null || !mounted) return;
+          final text = number.toString();
+          setState(() {
+            _voiceTarget!.value = TextEditingValue(
+              text: text,
+              selection: TextSelection.collapsed(offset: text.length),
+            );
+            _result = null;
+            _voiceError = null;
+          });
+        },
+      );
+      if (mounted) setState(() => _isListening = true);
+    } on Exception catch (error) {
+      if (mounted) {
+        setState(
+          () => _voiceError = error.toString().replaceFirst('Exception: ', ''),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSpeechInitializing = false);
+    }
+  }
+
+  double? _parseSpokenNumber(String words) {
+    final normalizedDigits = words.replaceAllMapped(
+      RegExp('[\u0BE6-\u0BEF]'),
+      (match) => String.fromCharCode(
+        match.group(0)!.codeUnitAt(0) - 0x0be6 + 0x30,
+      ),
+    );
+    final numericMatch = RegExp(r'-?\d+(?:[.,]\d+)?').firstMatch(
+      normalizedDigits,
+    );
+    if (numericMatch != null) {
+      return double.tryParse(numericMatch.group(0)!.replaceAll(',', '.'));
+    }
+
+    const wordValues = <String, int>{
+      'zero': 0,
+      'ஶூனியம்': 0,
+      'பூஜ்ஜியம்': 0,
+      'one': 1,
+      'ஒன்று': 1,
+      'two': 2,
+      'இரண்டு': 2,
+      'three': 3,
+      'மூன்று': 3,
+      'four': 4,
+      'நான்கு': 4,
+      'five': 5,
+      'ஐந்து': 5,
+      'six': 6,
+      'ஆறு': 6,
+      'seven': 7,
+      'ஏழு': 7,
+      'eight': 8,
+      'எட்டு': 8,
+      'nine': 9,
+      'ஒன்பது': 9,
+      'ten': 10,
+      'ஐம்பது': 50,
+      'நூறு': 100,
+      'hundred': 100,
+    };
+    final tokens = normalizedDigits.toLowerCase().split(
+      RegExp('[^a-z\\u0B80-\\u0BFF]+'),
+    );
+    final decimalIndex = tokens.indexWhere(
+      (token) => token == 'point' || token == 'dot' || token == 'புள்ளி',
+    );
+    final wholeTokens = decimalIndex < 0
+        ? tokens
+        : tokens.take(decimalIndex).toList();
+    final fractionTokens = decimalIndex < 0
+        ? <String>[]
+        : tokens.skip(decimalIndex + 1).toList();
+    var whole = 0;
+    for (final token in wholeTokens) {
+      final value = wordValues[token];
+      if (value == null) continue;
+      whole = value == 100 ? (whole == 0 ? 100 : whole * 100) : whole + value;
+    }
+    var fraction = '';
+    for (final token in fractionTokens) {
+      final value = wordValues[token];
+      if (value != null && value < 10) fraction += value.toString();
+    }
+    if (wholeTokens.isEmpty && fraction.isEmpty) return null;
+    return double.tryParse('$whole${fraction.isEmpty ? '' : '.$fraction'}');
   }
 
   double? _readNumber(TextEditingController controller) =>
@@ -280,6 +580,43 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                 const SizedBox(height: 12),
                 Row(
                   children: [
+                    const Expanded(child: Text('Voice input language')),
+                    DropdownButton<String>(
+                      value: _speechLanguage,
+                      items: const [
+                        DropdownMenuItem(value: 'en', child: Text('English')),
+                        DropdownMenuItem(value: 'ta', child: Text('தமிழ்')),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) {
+                          setState(() {
+                            _speechLanguage = value;
+                            _voiceError = null;
+                          });
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                if (_voiceError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      _voiceError!,
+                      style: TextStyle(color: colors.error),
+                    ),
+                  ),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _openRoutePicker,
+                    icon: const Icon(Icons.map_outlined),
+                    label: const Text('Choose pickup & drop on map'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
                     Expanded(
                       child: _numberField(
                         controller: _distanceController,
@@ -287,6 +624,8 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                         hint: 'e.g. 2.5',
                         suffix: 'km',
                         icon: Icons.near_me_outlined,
+                        voiceController: _distanceController,
+                        readOnly: _isGpsTripActive,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -296,9 +635,88 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                         label: 'Driver’s price',
                         suffix: '₹',
                         icon: Icons.currency_rupee,
+                        voiceController: _quotedFareController,
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 8),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.gps_fixed, color: colors.primary),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Text(
+                                'Live GPS trip meter',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                            if (_isStartingGpsTrip)
+                              const SizedBox.square(
+                                dimension: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            else
+                              FilledButton.tonalIcon(
+                                onPressed: _isGpsTripActive
+                                    ? _stopGpsTrip
+                                    : _startGpsTrip,
+                                icon: Icon(
+                                  _isGpsTripActive
+                                      ? Icons.stop
+                                      : Icons.play_arrow,
+                                ),
+                                label: Text(
+                                  _isGpsTripActive ? 'Stop trip' : 'Start trip',
+                                ),
+                              ),
+                          ],
+                        ),
+                        if (_gpsError != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            _gpsError!,
+                            style: TextStyle(color: colors.error),
+                          ),
+                        ],
+                        if (_isGpsTripActive) ...[
+                          const SizedBox(height: 10),
+                          ValueListenableBuilder<double>(
+                            valueListenable: _liveDistanceKm,
+                            builder: (context, distance, _) => Text(
+                              '${distance.toStringAsFixed(2)} km traveled',
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          ValueListenableBuilder<double>(
+                            valueListenable: _liveEstimatedFare,
+                            builder: (context, fare, _) => Text(
+                              'Estimated fare: ${_formatCurrency(fare)}',
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              onPressed: _showDriveScreen,
+                              icon: const Icon(Icons.open_in_full),
+                              label: const Text('Show drive fare'),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 _numberField(
@@ -405,6 +823,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                         ? (value) => setState(() {
                             _isNightRide = value;
                             _hasManualNightOverride = true;
+                            _updateLiveEstimate();
                           })
                         : null,
                   ),
@@ -456,6 +875,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     required IconData icon,
     bool allowZero = false,
     bool readOnly = false,
+    TextEditingController? voiceController,
   }) {
     return TextFormField(
       controller: controller,
@@ -465,6 +885,23 @@ class _CalculatorScreenState extends State<CalculatorScreen>
         labelText: label,
         hintText: hint,
         suffixText: suffix,
+        suffixIcon: voiceController == null
+            ? null
+            : IconButton(
+                tooltip: _isListening && _voiceTarget == voiceController
+                    ? 'Stop voice input'
+                    : 'Enter $label by voice',
+                onPressed: _isSpeechInitializing
+                    ? null
+                    : () => _isListening && _voiceTarget == voiceController
+                    ? _speech.stop()
+                    : _startVoiceInput(voiceController),
+                icon: Icon(
+                  _isListening && _voiceTarget == voiceController
+                      ? Icons.mic
+                      : Icons.mic_none,
+                ),
+              ),
         prefixIcon: Icon(icon, size: 20),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
         filled: true,

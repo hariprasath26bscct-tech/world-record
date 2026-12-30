@@ -26,6 +26,29 @@ class _RoutePickerScreenState extends State<RoutePickerScreen> {
   bool _isLoadingRoute = false;
   String? _error;
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _centerOnCurrentLocation());
+  }
+
+  Future<void> _centerOnCurrentLocation() async {
+    try {
+      final position = await DeviceLocation.currentPosition();
+      if (!mounted) return;
+      _mapController.move(
+        LatLng(position.latitude, position.longitude),
+        15,
+      );
+    } on Exception catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = error.toString().replaceFirst('Exception: ', ''),
+        );
+      }
+    }
+  }
+
   void _selectPoint(LatLng point) {
     setState(() {
       if (_selectingPickup) {
