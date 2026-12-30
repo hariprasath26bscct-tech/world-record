@@ -188,6 +188,8 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(1), '60');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Start'));
     await tester.tap(find.text('Start'));
     await tester.pump(const Duration(seconds: 30));

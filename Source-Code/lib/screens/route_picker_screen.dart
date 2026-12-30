@@ -29,17 +29,16 @@ class _RoutePickerScreenState extends State<RoutePickerScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _centerOnCurrentLocation());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _centerOnCurrentLocation(),
+    );
   }
 
   Future<void> _centerOnCurrentLocation() async {
     try {
       final position = await DeviceLocation.currentPosition();
       if (!mounted) return;
-      _mapController.move(
-        LatLng(position.latitude, position.longitude),
-        15,
-      );
+      _mapController.move(LatLng(position.latitude, position.longitude), 15);
     } on Exception catch (error) {
       if (mounted) {
         setState(
@@ -80,7 +79,11 @@ class _RoutePickerScreenState extends State<RoutePickerScreen> {
       });
       _mapController.move(point, 15);
     } on Exception catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Exception: ', ''));
+      if (mounted) {
+        setState(
+          () => _error = error.toString().replaceFirst('Exception: ', ''),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isLoadingLocation = false);
     }
@@ -109,7 +112,9 @@ class _RoutePickerScreenState extends State<RoutePickerScreen> {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final routes = data['routes'] as List<dynamic>;
       if (routes.isEmpty) {
-        throw const FormatException('No road route was found for these points.');
+        throw const FormatException(
+          'No road route was found for these points.',
+        );
       }
       final route = routes.first as Map<String, dynamic>;
       final distanceMeters = (route['distance'] as num).toDouble();
@@ -117,10 +122,7 @@ class _RoutePickerScreenState extends State<RoutePickerScreen> {
       final coordinates = geometry['coordinates'] as List<dynamic>;
       final points = coordinates.map((coordinate) {
         final pair = coordinate as List<dynamic>;
-        return LatLng(
-          (pair[1] as num).toDouble(),
-          (pair[0] as num).toDouble(),
-        );
+        return LatLng((pair[1] as num).toDouble(), (pair[0] as num).toDouble());
       }).toList();
       if (!mounted) return;
       setState(() {
@@ -130,9 +132,7 @@ class _RoutePickerScreenState extends State<RoutePickerScreen> {
     } on Exception catch (error) {
       if (mounted) {
         setState(
-          () => _error = error is FormatException
-              ? error.message
-              : 'Could not load the road route. Check your connection and try again.',
+          () => _error = error is FormatException ? error.message : 'Could not load the road route. Check your connection and try again.',
         );
       }
     } finally {
@@ -257,18 +257,14 @@ class _RoutePickerScreenState extends State<RoutePickerScreen> {
                         colors.primary,
                       ),
                     if (_dropoff case final dropoff?)
-                      _marker(
-                        dropoff,
-                        'Drop',
-                        Icons.location_on,
-                        colors.error,
-                      ),
+                      _marker(dropoff, 'Drop', Icons.location_on, colors.error),
                   ],
                 ),
-                const RichAttributionWidget(
-                  attributions: [
-                    TextSourceAttribution('OpenStreetMap contributors'),
-                  ],
+                ExpandableAttributionLayer(
+                  expandedBuilder: (context) => const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: Text('OpenStreetMap contributors'),
+                  ),
                 ),
               ],
             ),
@@ -296,7 +292,8 @@ class _RoutePickerScreenState extends State<RoutePickerScreen> {
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: _pickup == null || _dropoff == null || _isLoadingRoute
+                    onPressed:
+                        _pickup == null || _dropoff == null || _isLoadingRoute
                         ? null
                         : _loadRoadRoute,
                     child: Text(

@@ -10,6 +10,7 @@ class FareCheck {
     required this.waitingMinutes,
     required this.isNightRide,
     required this.checkedAt,
+    this.passengerCount = 1,
   });
 
   final double distanceKm;
@@ -22,7 +23,10 @@ class FareCheck {
   final double waitingMinutes;
   final bool isNightRide;
   final DateTime checkedAt;
+  final int passengerCount;
 
+  double get estimatedFarePerPerson => estimatedFare / passengerCount;
+  double get quotedFarePerPerson => quotedFare / passengerCount;
   double get fairMinimum => estimatedFare * 0.9;
   double get fairMaximum => estimatedFare * 1.1;
   double get priceDifference => quotedFare - estimatedFare;

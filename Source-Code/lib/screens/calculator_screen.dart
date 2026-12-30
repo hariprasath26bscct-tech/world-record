@@ -46,6 +46,8 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   final speech.SpeechToText _speech = speech.SpeechToText();
   final ValueNotifier<double> _liveDistanceKm = ValueNotifier(0);
   final ValueNotifier<double> _liveEstimatedFare = ValueNotifier(0);
+  final ValueNotifier<double> _liveFarePerPerson = ValueNotifier(0);
+  final ValueNotifier<int> _livePassengerCount = ValueNotifier(1);
   Duration _waitingElapsed = Duration.zero;
   Position? _lastGpsPosition;
   StreamSubscription<Position>? _gpsSubscription;
@@ -65,6 +67,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   Timer? _nightChargeTimer;
   Timer? _waitingTimer;
   double _waitingBaseMinutes = 0;
+  int _passengerCount = 1;
   FareCheck? _result;
 
   @override
@@ -79,6 +82,8 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     _waitingMinutesController.dispose();
     _liveDistanceKm.dispose();
     _liveEstimatedFare.dispose();
+    _liveFarePerPerson.dispose();
+    _livePassengerCount.dispose();
     super.dispose();
   }
 
@@ -119,6 +124,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     } else if (scheduleChanged && !_hasManualNightOverride) {
       _isNightRide = _automaticNightChargeValue();
     }
+    _updateLiveEstimate();
   }
 
   bool _automaticNightChargeValue() =>
@@ -130,6 +136,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     final automaticValue = _automaticNightChargeValue();
     if (automaticValue != _isNightRide) {
       setState(() => _isNightRide = automaticValue);
+      _updateLiveEstimate();
     }
   }
 
@@ -163,11 +170,13 @@ class _CalculatorScreenState extends State<CalculatorScreen>
         _result = null;
       });
       _updateLiveEstimate();
+      _updateLiveEstimate();
     });
     setState(() {
       _isWaitingTimerRunning = true;
       _result = null;
     });
+    _updateLiveEstimate();
   }
 
   void _pauseWaitingTimer() {
@@ -220,9 +229,12 @@ class _CalculatorScreenState extends State<CalculatorScreen>
       _isGpsTripActive = false;
       _lastGpsPosition = null;
       _gpsError = null;
+      _passengerCount = 1;
     });
     _liveDistanceKm.value = 0;
     _liveEstimatedFare.value = 0;
+    _liveFarePerPerson.value = 0;
+    _livePassengerCount.value = 1;
   }
 
   double _estimatedFareFor(double distanceKm, double waitingMinutes) {
@@ -242,21 +254,16 @@ class _CalculatorScreenState extends State<CalculatorScreen>
 
   void _updateLiveEstimate() {
     final distanceKm = _liveDistanceKm.value;
-    final waitingMinutes =
-        _hasWaitingTimerStarted
-            ? _waitingMinutes
-            : double.tryParse(_waitingMinutesController.text.trim()) ?? 0;
-    _liveEstimatedFare.value = _estimatedFareFor(
-      distanceKm,
-      waitingMinutes,
-    );
+    final waitingMinutes = _hasWaitingTimerStarted
+        ? _waitingMinutes
+        : double.tryParse(_waitingMinutesController.text.trim()) ?? 0;
+    _liveEstimatedFare.value = _estimatedFareFor(distanceKm, waitingMinutes);
+    _liveFarePerPerson.value = _liveEstimatedFare.value / _passengerCount;
   }
 
   Future<void> _openRoutePicker() async {
     final distance = await Navigator.of(context).push<double>(
-      MaterialPageRoute<double>(
-        builder: (_) => const RoutePickerScreen(),
-      ),
+      MaterialPageRoute<double>(builder: (_) => const RoutePickerScreen()),
     );
     if (!mounted || distance == null) return;
     setState(() {
@@ -282,21 +289,22 @@ class _CalculatorScreenState extends State<CalculatorScreen>
         _isGpsTripActive = true;
         _result = null;
       });
-      _gpsSubscription = Geolocator.getPositionStream(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 5,
-        ),
-      ).listen(
-        _recordGpsPosition,
-        onError: (Object error) {
-          if (!mounted) return;
-          setState(() {
-            _gpsError = 'GPS tracking stopped. Check location services.';
-            _isGpsTripActive = false;
-          });
-        },
-      );
+      _gpsSubscription =
+          Geolocator.getPositionStream(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.high,
+              distanceFilter: 5,
+            ),
+          ).listen(
+            _recordGpsPosition,
+            onError: (Object error) {
+              if (!mounted) return;
+              setState(() {
+                _gpsError = 'GPS tracking stopped. Check location services.';
+                _isGpsTripActive = false;
+              });
+            },
+          );
     } on Exception catch (error) {
       if (mounted) {
         setState(
@@ -324,7 +332,9 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     final distance = _liveDistanceKm.value;
     _distanceController.value = TextEditingValue(
       text: distance.toStringAsFixed(3),
-      selection: TextSelection.collapsed(offset: distance.toStringAsFixed(3).length),
+      selection: TextSelection.collapsed(
+        offset: distance.toStringAsFixed(3).length,
+      ),
     );
     _updateLiveEstimate();
     setState(() => _result = null);
@@ -343,6 +353,8 @@ class _CalculatorScreenState extends State<CalculatorScreen>
         builder: (_) => ShowDriveScreen(
           estimatedFare: _liveEstimatedFare,
           distanceKm: _liveDistanceKm,
+          farePerPerson: _liveFarePerPerson,
+          passengerCount: _livePassengerCount,
         ),
       ),
     );
@@ -394,15 +406,21 @@ class _CalculatorScreenState extends State<CalculatorScreen>
       });
       _voiceTarget = controller;
       await _speech.listen(
-        localeId: matchingLocales.first.localeId,
         listenOptions: speech.SpeechListenOptions(
           partialResults: true,
           listenFor: const Duration(seconds: 20),
           pauseFor: const Duration(seconds: 3),
+          localeId: matchingLocales.first.localeId,
         ),
         onResult: (result) {
           final number = _parseSpokenNumber(result.recognizedWords);
-          if (number == null || !mounted) return;
+          if (!mounted) return;
+          if (number == null) {
+            setState(
+              () => _voiceError = 'Could not recognize a number. Try again.',
+            );
+            return;
+          }
           final text = number.toString();
           setState(() {
             _voiceTarget!.value = TextEditingValue(
@@ -429,13 +447,11 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   double? _parseSpokenNumber(String words) {
     final normalizedDigits = words.replaceAllMapped(
       RegExp('[\u0BE6-\u0BEF]'),
-      (match) => String.fromCharCode(
-        match.group(0)!.codeUnitAt(0) - 0x0be6 + 0x30,
-      ),
+      (match) =>
+          String.fromCharCode(match.group(0)!.codeUnitAt(0) - 0x0be6 + 0x30),
     );
-    final numericMatch = RegExp(r'-?\d+(?:[.,]\d+)?').firstMatch(
-      normalizedDigits,
-    );
+    final numericMatch = RegExp(r'-?\d+(?:[.,]\d+)?')
+        .firstMatch(normalizedDigits);
     if (numericMatch != null) {
       return double.tryParse(numericMatch.group(0)!.replaceAll(',', '.'));
     }
@@ -490,7 +506,9 @@ class _CalculatorScreenState extends State<CalculatorScreen>
       final value = wordValues[token];
       if (value != null && value < 10) fraction += value.toString();
     }
-    if (wholeTokens.isEmpty && fraction.isEmpty) return null;
+    if (!wholeTokens.any(wordValues.containsKey) && fraction.isEmpty) {
+      return null;
+    }
     return double.tryParse('$whole${fraction.isEmpty ? '' : '.$fraction'}');
   }
 
@@ -536,6 +554,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
       waitingMinutes: waitingMinutes,
       isNightRide: nightChargeApplies,
       checkedAt: DateTime.now(),
+      passengerCount: _passengerCount,
     );
 
     setState(() => _result = result);
@@ -609,10 +628,31 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
-                    onPressed: _openRoutePicker,
+                    onPressed: _isGpsTripActive ? null : _openRoutePicker,
                     icon: const Icon(Icons.map_outlined),
                     label: const Text('Choose pickup & drop on map'),
                   ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Split between passengers',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                SegmentedButton<int>(
+                  segments: const [
+                    ButtonSegment(value: 1, label: Text('1')),
+                    ButtonSegment(value: 2, label: Text('2')),
+                    ButtonSegment(value: 3, label: Text('3')),
+                  ],
+                  selected: {_passengerCount},
+                  onSelectionChanged: (selection) {
+                    setState(() {
+                      _passengerCount = selection.first;
+                      _livePassengerCount.value = _passengerCount;
+                      _updateLiveEstimate();
+                    });
+                  },
                 ),
                 const SizedBox(height: 8),
                 Row(
@@ -622,7 +662,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                         controller: _distanceController,
                         label: 'Distance (km)',
                         hint: 'e.g. 2.5',
-                        suffix: 'km',
+                        suffix: '',
                         icon: Icons.near_me_outlined,
                         voiceController: _distanceController,
                         readOnly: _isGpsTripActive,
@@ -632,8 +672,8 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                     Expanded(
                       child: _numberField(
                         controller: _quotedFareController,
-                        label: 'Driver’s price',
-                        suffix: '₹',
+                        label: 'Driver’s price (₹)',
+                        suffix: '',
                         icon: Icons.currency_rupee,
                         voiceController: _quotedFareController,
                       ),
@@ -703,6 +743,14 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                               'Estimated fare: ${_formatCurrency(fare)}',
                               style: Theme.of(context).textTheme.titleLarge
                                   ?.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          ValueListenableBuilder<double>(
+                            valueListenable: _liveFarePerPerson,
+                            builder: (context, fare, _) => Text(
+                              'Each passenger: ${_formatCurrency(fare)}',
+                              style: Theme.of(context).textTheme.bodyLarge
+                                  ?.copyWith(fontWeight: FontWeight.w700),
                             ),
                           ),
                           Align(
@@ -894,8 +942,8 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                 onPressed: _isSpeechInitializing
                     ? null
                     : () => _isListening && _voiceTarget == voiceController
-                    ? _speech.stop()
-                    : _startVoiceInput(voiceController),
+                          ? _speech.stop()
+                          : _startVoiceInput(voiceController),
                 icon: Icon(
                   _isListening && _voiceTarget == voiceController
                       ? Icons.mic
@@ -909,6 +957,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
       validator: (value) => _validateNumber(value, allowZero: allowZero),
       onChanged: (_) {
         if (_result != null) setState(() => _result = null);
+        _updateLiveEstimate();
       },
     );
   }
@@ -997,6 +1046,13 @@ class _ResultCard extends StatelessWidget {
               style: Theme.of(context).textTheme.bodyMedium
                   ?.copyWith(color: foreground, fontWeight: FontWeight.w700),
             ),
+            if (result.passengerCount > 1)
+              _BreakdownRow(
+                label:
+                    'Driver’s price per person (${result.passengerCount} passengers)',
+                amount: _formatCurrency(result.quotedFarePerPerson),
+                foreground: foreground,
+              ),
             const SizedBox(height: 8),
             Text(
               'Difference from estimate',
@@ -1052,6 +1108,15 @@ class _ResultCard extends StatelessWidget {
               style: Theme.of(context).textTheme.headlineMedium
                   ?.copyWith(color: foreground, fontWeight: FontWeight.w800),
             ),
+            if (result.passengerCount > 1) ...[
+              const SizedBox(height: 4),
+              Text(
+                '${_formatCurrency(result.estimatedFarePerPerson)} per person '
+                '(${result.passengerCount} passengers)',
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(color: foreground, fontWeight: FontWeight.w800),
+              ),
+            ],
             const SizedBox(height: 3),
             Text(
               'Typical range: ₹${result.fairMinimum.toStringAsFixed(0)} – ₹${result.fairMaximum.toStringAsFixed(0)}',

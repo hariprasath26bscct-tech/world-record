@@ -79,9 +79,10 @@ class HistoryScreen extends StatelessWidget {
                         '${check.distanceKm.toStringAsFixed(1)} km'
                         '${check.waitingMinutes > 0 ? ' · ${check.waitingMinutes.toStringAsFixed(0)} min wait' : ''}'
                         ' · ₹${check.estimatedFare.toStringAsFixed(0)} estimated\n'
+                        '${check.passengerCount > 1 ? '₹${check.estimatedFarePerPerson.toStringAsFixed(0)} each · ${check.passengerCount} passengers\n' : ''}'
                         '${_formatDate(check.checkedAt)}',
                       ),
-                      isThreeLine: true,
+                      isThreeLine: check.passengerCount > 1,
                       trailing: Text(
                         '₹${check.quotedFare.toStringAsFixed(0)}',
                         style: Theme.of(context).textTheme.titleMedium
