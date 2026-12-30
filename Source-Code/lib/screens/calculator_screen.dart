@@ -38,7 +38,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   final _distanceController = TextEditingController();
   final _quotedFareController = TextEditingController();
   final _waitingMinutesController = TextEditingController(text: '0');
-  final Stopwatch _waitingStopwatch = Stopwatch();
+  Duration _waitingElapsed = Duration.zero;
   bool _isNightRide = false;
   bool _hasManualNightOverride = false;
   bool _hasWaitingTimerStarted = false;
@@ -114,7 +114,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     if (!_hasWaitingTimerStarted) {
       return _readNumber(_waitingMinutesController)!;
     }
-    return _waitingBaseMinutes + _waitingStopwatch.elapsed.inSeconds / 60.0;
+    return _waitingBaseMinutes + _waitingElapsed.inSeconds / 60.0;
   }
 
   String _formatTimer(Duration elapsed) {
@@ -127,15 +127,15 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   void _startWaitingTimer() {
     if (!_hasWaitingTimerStarted) {
       _waitingBaseMinutes = _readNumber(_waitingMinutesController)!;
-      _waitingStopwatch.reset();
+      _waitingElapsed = Duration.zero;
       _hasWaitingTimerStarted = true;
     }
     FocusScope.of(context).unfocus();
-    _waitingStopwatch.start();
     _waitingTimer?.cancel();
     _waitingTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       setState(() {
+        _waitingElapsed += const Duration(seconds: 1);
         _syncWaitingMinutesField();
         _result = null;
       });
@@ -147,7 +147,6 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   }
 
   void _pauseWaitingTimer() {
-    _waitingStopwatch.stop();
     _waitingTimer?.cancel();
     setState(() {
       _isWaitingTimerRunning = false;
@@ -158,13 +157,11 @@ class _CalculatorScreenState extends State<CalculatorScreen>
 
   void _resetWaitingTimer() {
     _waitingTimer?.cancel();
-    _waitingStopwatch
-      ..stop()
-      ..reset();
     setState(() {
       _hasWaitingTimerStarted = false;
       _isWaitingTimerRunning = false;
       _waitingBaseMinutes = 0;
+      _waitingElapsed = Duration.zero;
       _waitingMinutesController.text = '0';
       _result = null;
     });
@@ -183,9 +180,6 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     FocusScope.of(context).unfocus();
     _formKey.currentState?.reset();
     _waitingTimer?.cancel();
-    _waitingStopwatch
-      ..stop()
-      ..reset();
     _distanceController.clear();
     _quotedFareController.clear();
     _waitingMinutesController.text = '0';
@@ -196,6 +190,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
       _hasWaitingTimerStarted = false;
       _isWaitingTimerRunning = false;
       _waitingBaseMinutes = 0;
+      _waitingElapsed = Duration.zero;
     });
   }
 
@@ -332,7 +327,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                                 style: TextStyle(fontWeight: FontWeight.w700),
                               ),
                               Text(
-                                _formatTimer(_waitingStopwatch.elapsed),
+                                _formatTimer(_waitingElapsed),
                                 style: Theme.of(context).textTheme.titleMedium
                                     ?.copyWith(fontWeight: FontWeight.w800),
                               ),

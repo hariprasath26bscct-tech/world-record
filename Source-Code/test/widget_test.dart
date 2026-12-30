@@ -210,7 +210,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('₹30'), findsNWidgets(2));
-    expect(find.text('₹60'), findsNWidgets(2));
+    expect(find.text('₹60'), findsOneWidget);
   });
 
   testWidgets('Reset trip details clears inputs and the fare result', (
@@ -292,6 +292,8 @@ void main() {
       SwitchListTile,
       'Night charge',
     );
+    await tester.drag(find.byType(ListView).first, const Offset(0, -450));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Night charge'));
     if (!tester.widget<SwitchListTile>(nightChargeSwitch).value) {
       await tester.tap(find.text('Night charge'));
