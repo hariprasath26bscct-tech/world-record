@@ -23,16 +23,16 @@ class _FairAutoAppState extends State<FairAutoApp> {
   int _selectedIndex = 0;
   final List<FareCheck> _history = [];
   FareTariff _tariff = const FareTariff();
-  bool _isLoadingTariff = true;
-  Object? _tariffLoadError;
+  bool _isLoadingData = true;
+  Object? _savedDataError;
 
   @override
   void initState() {
     super.initState();
-    _loadTariff();
+    _loadSavedData();
   }
 
-  Future<void> _loadTariff() async {
+  Future<void> _loadSavedData() async {
     try {
       final preferences = await SharedPreferences.getInstance();
       final savedTariff = preferences.getString('fair_auto_tariff');
@@ -43,16 +43,34 @@ class _FairAutoAppState extends State<FairAutoApp> {
       final tariff = savedTariff == null
           ? const FareTariff()
           : FareTariff.fromJson(tariffData);
+      final savedHistory = preferences.getString('fair_auto_history');
+      final historyData = savedHistory == null
+          ? null
+          : jsonDecode(savedHistory);
+      if (historyData != null && historyData is! List<dynamic>) {
+        throw const FormatException('Saved trip history is invalid.');
+      }
+      final history = historyData == null
+          ? <FareCheck>[]
+          : historyData.map((item) {
+              if (item is! Map<String, dynamic>) {
+                throw const FormatException('Saved trip record is invalid.');
+              }
+              return FareCheck.fromJson(item);
+            }).toList();
       if (!mounted) return;
       setState(() {
         _tariff = tariff;
-        _tariffLoadError = null;
+        _history
+          ..clear()
+          ..addAll(history);
+        _savedDataError = null;
       });
     } on Exception catch (error) {
       if (!mounted) return;
-      setState(() => _tariffLoadError = error);
+      setState(() => _savedDataError = error);
     } finally {
-      if (mounted) setState(() => _isLoadingTariff = false);
+      if (mounted) setState(() => _isLoadingData = false);
     }
   }
 
@@ -66,10 +84,42 @@ class _FairAutoAppState extends State<FairAutoApp> {
     if (mounted) setState(() => _tariff = tariff);
   }
 
-  void _saveCheck(FareCheck check) {
-    setState(() {
-      _history.insert(0, check);
-    });
+  Future<void> _saveCheck(FareCheck check) async {
+    final updatedHistory = [check, ..._history];
+    final preferences = await SharedPreferences.getInstance();
+    final saved = await preferences.setString(
+      'fair_auto_history',
+      jsonEncode(updatedHistory.map((record) => record.toJson()).toList()),
+    );
+    if (!saved) throw Exception('The trip record could not be saved.');
+    if (mounted) {
+      setState(() {
+        _history
+          ..clear()
+          ..addAll(updatedHistory);
+      });
+    }
+  }
+
+  Future<void> _deleteCheck(FareCheck check) async {
+    final updatedHistory = List<FareCheck>.from(_history);
+    final index = updatedHistory.indexOf(check);
+    if (index < 0) throw Exception('That trip record no longer exists.');
+    updatedHistory.removeAt(index);
+
+    final preferences = await SharedPreferences.getInstance();
+    final saved = await preferences.setString(
+      'fair_auto_history',
+      jsonEncode(updatedHistory.map((record) => record.toJson()).toList()),
+    );
+    if (!saved) throw Exception('The trip record could not be deleted.');
+    if (mounted) {
+      setState(() {
+        _history
+          ..clear()
+          ..addAll(updatedHistory);
+      });
+    }
   }
 
   @override
@@ -88,7 +138,7 @@ class _FairAutoAppState extends State<FairAutoApp> {
         onCheckSaved: _saveCheck,
       ),
       TariffScreen(tariff: _tariff, onTariffChanged: _saveTariff),
-      HistoryScreen(checks: _history),
+      HistoryScreen(checks: _history, onDeleteCheck: _deleteCheck),
       const GuideScreen(),
     ];
 
@@ -99,9 +149,9 @@ class _FairAutoAppState extends State<FairAutoApp> {
       darkTheme: AppTheme.dark,
       themeMode: ThemeMode.system,
       home: Scaffold(
-        body: _isLoadingTariff
-            ? const Center(child: Text('Loading tariff settings...'))
-            : _tariffLoadError != null
+        body: _isLoadingData
+            ? const Center(child: Text('Loading saved app data...'))
+            : _savedDataError != null
             ? Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
@@ -111,16 +161,16 @@ class _FairAutoAppState extends State<FairAutoApp> {
                       const Icon(Icons.error_outline, size: 40),
                       const SizedBox(height: 12),
                       const Text(
-                        'Could not load saved tariff settings.',
+                        'Could not load saved app data.',
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 8),
-                      Text('$_tariffLoadError', textAlign: TextAlign.center),
+                      Text('$_savedDataError', textAlign: TextAlign.center),
                       const SizedBox(height: 16),
                       FilledButton(
                         onPressed: () {
-                          setState(() => _isLoadingTariff = true);
-                          _loadTariff();
+                          setState(() => _isLoadingData = true);
+                          _loadSavedData();
                         },
                         child: const Text('Try again'),
                       ),
@@ -129,7 +179,7 @@ class _FairAutoAppState extends State<FairAutoApp> {
                 ),
               )
             : IndexedStack(index: _selectedIndex, children: destinations),
-        bottomNavigationBar: _isLoadingTariff || _tariffLoadError != null
+        bottomNavigationBar: _isLoadingData || _savedDataError != null
             ? null
             : NavigationBar(
                 selectedIndex: _selectedIndex,

@@ -20,7 +20,7 @@ class CalculatorScreen extends StatefulWidget {
 
   final FareTariff tariff;
   final VoidCallback onTariffSettings;
-  final ValueChanged<FareCheck> onCheckSaved;
+  final Future<void> Function(FareCheck) onCheckSaved;
 
   @override
   State<CalculatorScreen> createState() => _CalculatorScreenState();
@@ -58,6 +58,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   bool _isWaitingTimerRunning = false;
   bool _isGpsTripActive = false;
   bool _isStartingGpsTrip = false;
+  bool _isSavingCheck = false;
   bool _isSpeechAvailable = false;
   bool _isSpeechInitializing = false;
   bool _isListening = false;
@@ -525,7 +526,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     return null;
   }
 
-  void _checkFare() {
+  Future<void> _checkFare() async {
     if (!_formKey.currentState!.validate()) return;
 
     final distance = _readNumber(_distanceController)!;
@@ -557,8 +558,23 @@ class _CalculatorScreenState extends State<CalculatorScreen>
       passengerCount: _passengerCount,
     );
 
-    setState(() => _result = result);
-    widget.onCheckSaved(result);
+    setState(() {
+      _result = result;
+      _isSavingCheck = true;
+    });
+    try {
+      await widget.onCheckSaved(result);
+    } on Exception catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.toString().replaceFirst('Exception: ', '')),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSavingCheck = false);
+    }
   }
 
   @override
@@ -883,10 +899,15 @@ class _CalculatorScreenState extends State<CalculatorScreen>
           SizedBox(
             height: 54,
             child: FilledButton.icon(
-              onPressed: _checkFare,
-              icon: const Icon(Icons.price_check_outlined),
-              label: const Text(
-                'See my fare estimate',
+              onPressed: _isSavingCheck ? null : _checkFare,
+              icon: _isSavingCheck
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.price_check_outlined),
+              label: Text(
+                _isSavingCheck ? 'Saving trip…' : 'See my fare estimate',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
