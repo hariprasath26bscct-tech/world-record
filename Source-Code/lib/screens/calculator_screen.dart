@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models/fare_check.dart';
@@ -19,16 +21,21 @@ class CalculatorScreen extends StatefulWidget {
   State<CalculatorScreen> createState() => _CalculatorScreenState();
 }
 
-class _CalculatorScreenState extends State<CalculatorScreen> {
+class _CalculatorScreenState extends State<CalculatorScreen>
+    with WidgetsBindingObserver {
   final _formKey = GlobalKey<FormState>();
   final _distanceController = TextEditingController();
   final _quotedFareController = TextEditingController();
   final _waitingMinutesController = TextEditingController(text: '0');
   bool _isNightRide = false;
+  bool _hasManualNightOverride = false;
+  Timer? _nightChargeTimer;
   FareCheck? _result;
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _nightChargeTimer?.cancel();
     _distanceController.dispose();
     _quotedFareController.dispose();
     _waitingMinutesController.dispose();
@@ -36,11 +43,50 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _isNightRide = _automaticNightChargeValue();
+    _nightChargeTimer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => _refreshAutomaticNightCharge(),
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshAutomaticNightCharge();
+    }
+  }
+
+  @override
   void didUpdateWidget(covariant CalculatorScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.tariff.nightChargeEnabled &&
-        !widget.tariff.nightChargeEnabled) {
+    final scheduleChanged =
+        oldWidget.tariff.nightChargeEnabled !=
+            widget.tariff.nightChargeEnabled ||
+        oldWidget.tariff.nightStartMinuteOfDay !=
+            widget.tariff.nightStartMinuteOfDay ||
+        oldWidget.tariff.nightEndMinuteOfDay !=
+            widget.tariff.nightEndMinuteOfDay;
+    if (!widget.tariff.nightChargeEnabled) {
+      _hasManualNightOverride = false;
       _isNightRide = false;
+    } else if (scheduleChanged && !_hasManualNightOverride) {
+      _isNightRide = _automaticNightChargeValue();
+    }
+  }
+
+  bool _automaticNightChargeValue() =>
+      widget.tariff.nightChargeEnabled &&
+      widget.tariff.isNightChargeTime(DateTime.now());
+
+  void _refreshAutomaticNightCharge() {
+    if (!mounted || _hasManualNightOverride) return;
+    final automaticValue = _automaticNightChargeValue();
+    if (automaticValue != _isNightRide) {
+      setState(() => _isNightRide = automaticValue);
     }
   }
 
@@ -192,13 +238,16 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                     ),
                     subtitle: Text(
                       tariff.nightChargeEnabled
-                          ? 'Adds ${tariff.nightSurchargePercent.toStringAsFixed(0)}% '
-                                'from $nightStart to $nightEnd'
+                          ? 'Turns on automatically from $nightStart to '
+                                '$nightEnd. Tap to change for this ride.'
                           : 'Disabled in tariff settings',
                     ),
                     value: tariff.nightChargeEnabled && _isNightRide,
                     onChanged: tariff.nightChargeEnabled
-                        ? (value) => setState(() => _isNightRide = value)
+                        ? (value) => setState(() {
+                            _isNightRide = value;
+                            _hasManualNightOverride = true;
+                          })
                         : null,
                   ),
                 ),

@@ -19,6 +19,18 @@ void main() {
     expect(restored.nightEndMinuteOfDay, 6 * 60 + 15);
   });
 
+  test('Night charge hours support a range that crosses midnight', () {
+    const tariff = FareTariff(
+      nightStartMinuteOfDay: 22 * 60,
+      nightEndMinuteOfDay: 5 * 60,
+    );
+
+    expect(tariff.isNightChargeTime(DateTime(2026, 12, 30, 21, 59)), isFalse);
+    expect(tariff.isNightChargeTime(DateTime(2026, 12, 30, 22)), isTrue);
+    expect(tariff.isNightChargeTime(DateTime(2026, 12, 31, 4, 59)), isTrue);
+    expect(tariff.isNightChargeTime(DateTime(2026, 12, 31, 5)), isFalse);
+  });
+
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
@@ -47,6 +59,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).first, const Offset(0, -450));
     await tester.pumpAndSettle();
+    final nightChargeSwitch = find.widgetWithText(
+      SwitchListTile,
+      'Night charge',
+    );
+    if (tester.widget<SwitchListTile>(nightChargeSwitch).value) {
+      await tester.tap(find.text('Night charge'));
+      await tester.pumpAndSettle();
+    }
     await tester.ensureVisible(find.text('See my fare estimate'));
     await tester.tap(find.text('See my fare estimate'));
     await tester.pumpAndSettle();
@@ -88,8 +108,15 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(2), '10');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
+    final nightChargeSwitch = find.widgetWithText(
+      SwitchListTile,
+      'Night charge',
+    );
     await tester.ensureVisible(find.text('Night charge'));
-    await tester.tap(find.text('Night charge'));
+    if (!tester.widget<SwitchListTile>(nightChargeSwitch).value) {
+      await tester.tap(find.text('Night charge'));
+      await tester.pumpAndSettle();
+    }
     await tester.drag(find.byType(ListView).first, const Offset(0, -450));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('See my fare estimate'));

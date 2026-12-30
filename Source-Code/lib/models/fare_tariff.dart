@@ -19,6 +19,17 @@ class FareTariff {
   final int nightEndMinuteOfDay;
   final double waitingChargePerMinute;
 
+  bool isNightChargeTime(DateTime time) {
+    final minuteOfDay = time.hour * 60 + time.minute;
+    if (nightStartMinuteOfDay == nightEndMinuteOfDay) return true;
+    if (nightStartMinuteOfDay < nightEndMinuteOfDay) {
+      return minuteOfDay >= nightStartMinuteOfDay &&
+          minuteOfDay < nightEndMinuteOfDay;
+    }
+    return minuteOfDay >= nightStartMinuteOfDay ||
+        minuteOfDay < nightEndMinuteOfDay;
+  }
+
   Map<String, Object> toJson() => {
     'minimumFare': minimumFare,
     'includedKm': includedKm,
