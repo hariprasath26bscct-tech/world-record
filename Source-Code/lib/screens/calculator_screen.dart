@@ -21,6 +21,11 @@ class CalculatorScreen extends StatefulWidget {
   State<CalculatorScreen> createState() => _CalculatorScreenState();
 }
 
+String _formatCurrency(double amount) {
+  final decimalPlaces = amount == amount.roundToDouble() ? 0 : 2;
+  return '₹${amount.toStringAsFixed(decimalPlaces)}';
+}
+
 class _CalculatorScreenState extends State<CalculatorScreen>
     with WidgetsBindingObserver {
   final _formKey = GlobalKey<FormState>();
@@ -90,18 +95,29 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     }
   }
 
+  void _resetTripDetails() {
+    FocusScope.of(context).unfocus();
+    _formKey.currentState?.reset();
+    _distanceController.clear();
+    _quotedFareController.clear();
+    _waitingMinutesController.text = '0';
+    setState(() {
+      _result = null;
+      _hasManualNightOverride = false;
+      _isNightRide = _automaticNightChargeValue();
+    });
+  }
+
   double? _readNumber(TextEditingController controller) =>
       double.tryParse(controller.text.trim());
 
   String? _validateNumber(String? value, {bool allowZero = false}) {
-    final number = double.tryParse(value?.trim() ?? '');
-    if (number == null ||
-        !number.isFinite ||
-        (allowZero ? number < 0 : number <= 0)) {
-      return allowZero
-          ? 'Enter zero or a positive number'
-          : 'Enter a number greater than zero';
-    }
+    final normalized = value?.trim() ?? '';
+    if (normalized.isEmpty) return 'This field is required';
+    final number = double.tryParse(normalized);
+    if (number == null || !number.isFinite) return 'Enter a valid number';
+    if (number < 0) return 'Negative values are not allowed';
+    if (!allowZero && number == 0) return 'Value must be greater than zero';
     return null;
   }
 
@@ -112,20 +128,25 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     final quotedFare = _readNumber(_quotedFareController)!;
     final waitingMinutes = _readNumber(_waitingMinutesController)!;
     final tariff = widget.tariff;
-    final meterFare =
-        tariff.minimumFare +
-        (distance > tariff.includedKm
-            ? (distance - tariff.includedKm) * tariff.perKm
-            : 0);
-    final withWaiting =
-        meterFare + waitingMinutes * tariff.waitingChargePerMinute;
+    final baseFare = tariff.minimumFare;
+    final distanceFare = distance > tariff.includedKm
+        ? (distance - tariff.includedKm) * tariff.perKm
+        : 0.0;
+    final waitingCharge = waitingMinutes * tariff.waitingChargePerMinute;
     final nightChargeApplies = _isNightRide && tariff.nightChargeEnabled;
+    final beforeNightCharge = baseFare + distanceFare + waitingCharge;
+    final nightCharge = nightChargeApplies
+        ? beforeNightCharge * tariff.nightSurchargePercent / 100
+        : 0.0;
+    final estimatedFare = beforeNightCharge + nightCharge;
     final result = FareCheck(
       distanceKm: distance,
       quotedFare: quotedFare,
-      estimatedFare:
-          withWaiting *
-          (nightChargeApplies ? 1 + tariff.nightSurchargePercent / 100 : 1),
+      baseFare: baseFare,
+      distanceFare: distanceFare,
+      nightCharge: nightCharge,
+      waitingCharge: waitingCharge,
+      estimatedFare: estimatedFare,
       waitingMinutes: waitingMinutes,
       isNightRide: nightChargeApplies,
       checkedAt: DateTime.now(),
@@ -266,6 +287,15 @@ class _CalculatorScreenState extends State<CalculatorScreen>
               ),
             ),
           ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed: _resetTripDetails,
+              icon: const Icon(Icons.restart_alt),
+              label: const Text('Reset trip details'),
+            ),
+          ),
           if (_result != null) ...[
             const SizedBox(height: 20),
             _ResultCard(result: _result!),
@@ -372,14 +402,41 @@ class _ResultCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             Text(
-              'Estimated fare',
+              'Fare breakdown',
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(color: foreground, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            _BreakdownRow(
+              label: 'Base fare',
+              amount: _formatCurrency(result.baseFare),
+              foreground: foreground,
+            ),
+            _BreakdownRow(
+              label: 'Distance charge',
+              amount: _formatCurrency(result.distanceFare),
+              foreground: foreground,
+            ),
+            _BreakdownRow(
+              label: 'Night charge',
+              amount: _formatCurrency(result.nightCharge),
+              foreground: foreground,
+            ),
+            _BreakdownRow(
+              label: 'Waiting charge',
+              amount: _formatCurrency(result.waitingCharge),
+              foreground: foreground,
+            ),
+            const Divider(height: 20),
+            Text(
+              'Total fare',
               style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: foreground),
+                  ?.copyWith(color: foreground, fontWeight: FontWeight.w700),
             ),
             Text(
-              '₹${result.estimatedFare.toStringAsFixed(0)}',
+              _formatCurrency(result.estimatedFare),
               style: Theme.of(context).textTheme.headlineMedium
                   ?.copyWith(color: foreground, fontWeight: FontWeight.w800),
             ),
@@ -399,6 +456,41 @@ class _ResultCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _BreakdownRow extends StatelessWidget {
+  const _BreakdownRow({
+    required this.label,
+    required this.amount,
+    required this.foreground,
+  });
+
+  final String label;
+  final String amount;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: foreground),
+            ),
+          ),
+          Text(
+            amount,
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: foreground, fontWeight: FontWeight.w700),
+          ),
+        ],
       ),
     );
   }

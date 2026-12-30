@@ -2,6 +2,10 @@ class FareCheck {
   const FareCheck({
     required this.distanceKm,
     required this.quotedFare,
+    required this.baseFare,
+    required this.distanceFare,
+    required this.nightCharge,
+    required this.waitingCharge,
     required this.estimatedFare,
     required this.waitingMinutes,
     required this.isNightRide,
@@ -10,6 +14,10 @@ class FareCheck {
 
   final double distanceKm;
   final double quotedFare;
+  final double baseFare;
+  final double distanceFare;
+  final double nightCharge;
+  final double waitingCharge;
   final double estimatedFare;
   final double waitingMinutes;
   final bool isNightRide;

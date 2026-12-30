@@ -71,6 +71,14 @@ void main() {
     await tester.tap(find.text('See my fare estimate'));
     await tester.pumpAndSettle();
 
+    expect(find.text('Fare breakdown'), findsOneWidget);
+    expect(find.text('Base fare'), findsOneWidget);
+    expect(find.text('Distance charge'), findsOneWidget);
+    expect(find.text('Night charge'), findsNWidgets(2));
+    expect(find.text('Waiting charge'), findsOneWidget);
+    expect(find.text('Total fare'), findsOneWidget);
+    expect(find.text('₹30'), findsOneWidget);
+    expect(find.text('₹18'), findsOneWidget);
     expect(find.text('₹48'), findsOneWidget);
     expect(find.text('Looks fair'), findsOneWidget);
 
@@ -79,6 +87,85 @@ void main() {
     expect(find.text('₹48'), findsOneWidget);
     expect(find.textContaining('2.5 km · ₹48 estimated'), findsOneWidget);
     expect(find.text('1 fare check'), findsOneWidget);
+  });
+
+  testWidgets('Fare inputs report empty, zero, and negative values', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const FairAutoApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Calculate fare'));
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, -450));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('See my fare estimate'));
+    await tester.tap(find.text('See my fare estimate'));
+    await tester.pumpAndSettle();
+    expect(find.text('This field is required'), findsNWidgets(2));
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, 500));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(0), '0');
+    await tester.enterText(find.byType(TextFormField).at(1), '-5');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -650));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('See my fare estimate'));
+    await tester.tap(find.text('See my fare estimate'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Value must be greater than zero'), findsOneWidget);
+    expect(find.text('Negative values are not allowed'), findsOneWidget);
+  });
+
+  testWidgets('Reset trip details clears inputs and the fare result', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const FairAutoApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Calculate fare'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextFormField).at(0), '2.5');
+    await tester.enterText(find.byType(TextFormField).at(1), '48');
+    await tester.enterText(find.byType(TextFormField).at(2), '6');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -650));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('See my fare estimate'));
+    await tester.tap(find.text('See my fare estimate'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fare breakdown'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Reset trip details'));
+    await tester.tap(find.text('Reset trip details'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Fare breakdown'), findsNothing);
+    expect(
+      tester
+          .widget<TextFormField>(find.byType(TextFormField).at(0))
+          .controller
+          ?.text,
+      isEmpty,
+    );
+    expect(
+      tester
+          .widget<TextFormField>(find.byType(TextFormField).at(1))
+          .controller
+          ?.text,
+      isEmpty,
+    );
+    expect(
+      tester
+          .widget<TextFormField>(find.byType(TextFormField).at(2))
+          .controller
+          ?.text,
+      '0',
+    );
   });
 
   testWidgets('Tariff settings are used by the fare calculator', (
@@ -123,6 +210,9 @@ void main() {
     await tester.tap(find.text('See my fare estimate'));
     await tester.pumpAndSettle();
 
+    expect(find.text('₹50'), findsOneWidget);
+    expect(find.text('₹20'), findsOneWidget);
+    expect(find.text('₹14'), findsOneWidget);
     expect(find.text('₹84'), findsOneWidget);
   });
 
