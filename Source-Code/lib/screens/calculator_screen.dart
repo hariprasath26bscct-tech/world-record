@@ -62,7 +62,8 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         (distance > tariff.includedKm
             ? (distance - tariff.includedKm) * tariff.perKm
             : 0);
-    final withWaiting = meterFare + waitingMinutes * tariff.waitingChargePerMinute;
+    final withWaiting =
+        meterFare + waitingMinutes * tariff.waitingChargePerMinute;
     final result = FareCheck(
       distanceKm: distance,
       quotedFare: quotedFare,

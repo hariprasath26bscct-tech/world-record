@@ -76,7 +76,10 @@ class HistoryScreen extends StatelessWidget {
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       subtitle: Text(
-                        '${check.distanceKm.toStringAsFixed(1)} km · ₹${check.estimatedFare.toStringAsFixed(0)} estimated\n${_formatDate(check.checkedAt)}',
+                        '${check.distanceKm.toStringAsFixed(1)} km'
+                        '${check.waitingMinutes > 0 ? ' · ${check.waitingMinutes.toStringAsFixed(0)} min wait' : ''}'
+                        ' · ₹${check.estimatedFare.toStringAsFixed(0)} estimated\n'
+                        '${_formatDate(check.checkedAt)}',
                       ),
                       isThreeLine: true,
                       trailing: Text(

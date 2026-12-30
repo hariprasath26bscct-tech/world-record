@@ -10,7 +10,7 @@ class TariffScreen extends StatefulWidget {
   });
 
   final FareTariff tariff;
-  final ValueChanged<FareTariff> onTariffChanged;
+  final Future<void> Function(FareTariff) onTariffChanged;
 
   @override
   State<TariffScreen> createState() => _TariffScreenState();
@@ -65,21 +65,30 @@ class _TariffScreenState extends State<TariffScreen> {
     return null;
   }
 
-  void _saveTariff() {
+  Future<void> _saveTariff() async {
     if (!_formKey.currentState!.validate()) return;
-    widget.onTariffChanged(
-      FareTariff(
-        minimumFare: double.parse(_minimumFareController.text.trim()),
-        includedKm: double.parse(_includedKmController.text.trim()),
-        perKm: double.parse(_perKmController.text.trim()),
-        nightSurchargePercent: double.parse(
-          _nightSurchargeController.text.trim(),
+    try {
+      await widget.onTariffChanged(
+        FareTariff(
+          minimumFare: double.parse(_minimumFareController.text.trim()),
+          includedKm: double.parse(_includedKmController.text.trim()),
+          perKm: double.parse(_perKmController.text.trim()),
+          nightSurchargePercent: double.parse(
+            _nightSurchargeController.text.trim(),
+          ),
+          waitingChargePerMinute: double.parse(
+            _waitingChargeController.text.trim(),
+          ),
         ),
-        waitingChargePerMinute: double.parse(
-          _waitingChargeController.text.trim(),
-        ),
-      ),
-    );
+      );
+    } on Exception catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save tariff settings: $error')),
+      );
+      return;
+    }
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Tariff settings saved')));
   }

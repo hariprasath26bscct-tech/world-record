@@ -42,6 +42,7 @@ void main() {
     await tester.tap(find.text('Tariff setting'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, '50');
+    await tester.enterText(find.byType(TextFormField).at(4), '2');
     await tester.drag(find.byType(ListView).last, const Offset(0, -700));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Save tariff settings'));
@@ -50,13 +51,16 @@ void main() {
 
     await tester.tap(find.text('Calculate'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('₹50 base'), findsOneWidget);
+    expect(find.textContaining('₹50 minimum'), findsOneWidget);
+    expect(find.textContaining('₹2.00/min wait'), findsOneWidget);
 
     await tester.enterText(find.byType(TextFormField).at(0), '1');
     await tester.enterText(find.byType(TextFormField).at(1), '50');
+    await tester.enterText(find.byType(TextFormField).at(2), '10');
+    await tester.tap(find.text('Night ride'));
     await tester.tap(find.text('See my fare estimate'));
     await tester.pumpAndSettle();
 
-    expect(find.text('₹50'), findsOneWidget);
+    expect(find.text('₹84'), findsOneWidget);
   });
 }
