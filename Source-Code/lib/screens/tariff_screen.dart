@@ -18,16 +18,17 @@ class TariffScreen extends StatefulWidget {
 
 class _TariffScreenState extends State<TariffScreen> {
   final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _baseFareController;
+  late final TextEditingController _minimumFareController;
   late final TextEditingController _includedKmController;
   late final TextEditingController _perKmController;
   late final TextEditingController _nightSurchargeController;
+  late final TextEditingController _waitingChargeController;
 
   @override
   void initState() {
     super.initState();
-    _baseFareController = TextEditingController(
-      text: _format(widget.tariff.baseFare),
+    _minimumFareController = TextEditingController(
+      text: _format(widget.tariff.minimumFare),
     );
     _includedKmController = TextEditingController(
       text: _format(widget.tariff.includedKm),
@@ -38,14 +39,18 @@ class _TariffScreenState extends State<TariffScreen> {
     _nightSurchargeController = TextEditingController(
       text: _format(widget.tariff.nightSurchargePercent),
     );
+    _waitingChargeController = TextEditingController(
+      text: _format(widget.tariff.waitingChargePerMinute),
+    );
   }
 
   @override
   void dispose() {
-    _baseFareController.dispose();
+    _minimumFareController.dispose();
     _includedKmController.dispose();
     _perKmController.dispose();
     _nightSurchargeController.dispose();
+    _waitingChargeController.dispose();
     super.dispose();
   }
 
@@ -64,11 +69,14 @@ class _TariffScreenState extends State<TariffScreen> {
     if (!_formKey.currentState!.validate()) return;
     widget.onTariffChanged(
       FareTariff(
-        baseFare: double.parse(_baseFareController.text.trim()),
+        minimumFare: double.parse(_minimumFareController.text.trim()),
         includedKm: double.parse(_includedKmController.text.trim()),
         perKm: double.parse(_perKmController.text.trim()),
         nightSurchargePercent: double.parse(
           _nightSurchargeController.text.trim(),
+        ),
+        waitingChargePerMinute: double.parse(
+          _waitingChargeController.text.trim(),
         ),
       ),
     );
@@ -122,9 +130,9 @@ class _TariffScreenState extends State<TariffScreen> {
             child: Column(
               children: [
                 _TariffField(
-                  controller: _baseFareController,
-                  label: 'Base fare',
-                  helper: 'Starting fare for the included distance',
+                  controller: _minimumFareController,
+                  label: 'Minimum fare',
+                  helper: 'Minimum charge for a trip',
                   suffix: '₹',
                   icon: Icons.flag_outlined,
                   validator: _validateAmount,
@@ -151,8 +159,8 @@ class _TariffScreenState extends State<TariffScreen> {
                 const SizedBox(height: 13),
                 _TariffField(
                   controller: _nightSurchargeController,
-                  label: 'Night surcharge',
-                  helper: 'Optional percentage added to the estimate',
+                  label: 'Night charge',
+                  helper: 'Percentage added to the estimate at night',
                   suffix: '%',
                   icon: Icons.nightlight_outlined,
                   validator: (value) {
@@ -163,6 +171,15 @@ class _TariffScreenState extends State<TariffScreen> {
                     }
                     return null;
                   },
+                ),
+                const SizedBox(height: 13),
+                _TariffField(
+                  controller: _waitingChargeController,
+                  label: 'Waiting charge',
+                  helper: 'Charge for each minute of waiting',
+                  suffix: '₹ / min',
+                  icon: Icons.hourglass_bottom,
+                  validator: _validateAmount,
                 ),
               ],
             ),

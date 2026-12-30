@@ -3,6 +3,7 @@ class FareCheck {
     required this.distanceKm,
     required this.quotedFare,
     required this.estimatedFare,
+    required this.waitingMinutes,
     required this.isNightRide,
     required this.checkedAt,
   });
@@ -10,6 +11,7 @@ class FareCheck {
   final double distanceKm;
   final double quotedFare;
   final double estimatedFare;
+  final double waitingMinutes;
   final bool isNightRide;
   final DateTime checkedAt;
 

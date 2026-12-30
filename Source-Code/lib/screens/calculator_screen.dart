@@ -23,6 +23,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   final _formKey = GlobalKey<FormState>();
   final _distanceController = TextEditingController();
   final _quotedFareController = TextEditingController();
+  final _waitingMinutesController = TextEditingController(text: '0');
   bool _isNightRide = false;
   FareCheck? _result;
 
@@ -30,16 +31,21 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   void dispose() {
     _distanceController.dispose();
     _quotedFareController.dispose();
+    _waitingMinutesController.dispose();
     super.dispose();
   }
 
   double? _readNumber(TextEditingController controller) =>
       double.tryParse(controller.text.trim());
 
-  String? _validatePositive(String? value) {
+  String? _validateNumber(String? value, {bool allowZero = false}) {
     final number = double.tryParse(value?.trim() ?? '');
-    if (number == null || !number.isFinite || number <= 0) {
-      return 'Enter a number greater than zero';
+    if (number == null ||
+        !number.isFinite ||
+        (allowZero ? number < 0 : number <= 0)) {
+      return allowZero
+          ? 'Enter zero or a positive number'
+          : 'Enter a number greater than zero';
     }
     return null;
   }
@@ -49,18 +55,21 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
 
     final distance = _readNumber(_distanceController)!;
     final quotedFare = _readNumber(_quotedFareController)!;
+    final waitingMinutes = _readNumber(_waitingMinutesController)!;
     final tariff = widget.tariff;
     final meterFare =
-        tariff.baseFare +
+        tariff.minimumFare +
         (distance > tariff.includedKm
             ? (distance - tariff.includedKm) * tariff.perKm
             : 0);
+    final withWaiting = meterFare + waitingMinutes * tariff.waitingChargePerMinute;
     final result = FareCheck(
       distanceKm: distance,
       quotedFare: quotedFare,
       estimatedFare:
-          meterFare *
+          withWaiting *
           (_isNightRide ? 1 + tariff.nightSurchargePercent / 100 : 1),
+      waitingMinutes: waitingMinutes,
       isNightRide: _isNightRide,
       checkedAt: DateTime.now(),
     );
@@ -118,6 +127,15 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 12),
+                _numberField(
+                  controller: _waitingMinutesController,
+                  label: 'Waiting time',
+                  hint: 'Optional; enter 0 if none',
+                  suffix: 'min',
+                  icon: Icons.hourglass_bottom,
+                  allowZero: true,
+                ),
                 const SizedBox(height: 22),
                 Card(
                   child: ListTile(
@@ -128,9 +146,10 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                       style: TextStyle(fontWeight: FontWeight.w700),
                     ),
                     subtitle: Text(
-                      '₹${tariff.baseFare.toStringAsFixed(0)} base · '
+                      '₹${tariff.minimumFare.toStringAsFixed(0)} minimum · '
                       '${tariff.includedKm.toStringAsFixed(1)} km included · '
-                      '₹${tariff.perKm.toStringAsFixed(0)}/km extra',
+                      '₹${tariff.perKm.toStringAsFixed(0)}/km · '
+                      '₹${tariff.waitingChargePerMinute.toStringAsFixed(2)}/min wait',
                     ),
                     trailing: IconButton(
                       tooltip: 'Edit tariff setting',
@@ -195,6 +214,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     String? hint,
     required String suffix,
     required IconData icon,
+    bool allowZero = false,
   }) {
     return TextFormField(
       controller: controller,
@@ -207,7 +227,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
         filled: true,
       ),
-      validator: _validatePositive,
+      validator: (value) => _validateNumber(value, allowZero: allowZero),
       onChanged: (_) {
         if (_result != null) setState(() => _result = null);
       },
