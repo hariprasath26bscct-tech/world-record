@@ -144,6 +144,8 @@ void main() {
       ),
       findsOneWidget,
     );
+    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+    await tester.pumpAndSettle();
     expect(find.textContaining('only an estimate'), findsOneWidget);
     expect(
       find.textContaining('not a guaranteed or official fare'),
