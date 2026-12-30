@@ -27,9 +27,8 @@ class FareCheck {
   double get fairMaximum => estimatedFare * 1.1;
 
   String get verdict {
-    if (quotedFare > fairMaximum * 1.2) return 'Much higher';
-    if (quotedFare > fairMaximum) return 'A little high';
-    if (quotedFare < fairMinimum * 0.8) return 'Below estimate';
-    return 'Looks fair';
+    if (quotedFare > estimatedFare * 1.2) return 'Overcharged';
+    if (quotedFare > fairMaximum) return 'Slightly high';
+    return 'Fair';
   }
 }

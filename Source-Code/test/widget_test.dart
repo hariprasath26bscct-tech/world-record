@@ -3,9 +3,29 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rainwater_calculator/app.dart';
+import 'package:rainwater_calculator/models/fare_check.dart';
 import 'package:rainwater_calculator/models/fare_tariff.dart';
 
 void main() {
+  test('Fare verdict distinguishes fair, slightly high, and overcharged', () {
+    FareCheck checkWithQuote(double quote) => FareCheck(
+      distanceKm: 1,
+      quotedFare: quote,
+      baseFare: 100,
+      distanceFare: 0,
+      nightCharge: 0,
+      waitingCharge: 0,
+      estimatedFare: 100,
+      waitingMinutes: 0,
+      isNightRide: false,
+      checkedAt: DateTime(2026),
+    );
+
+    expect(checkWithQuote(105).verdict, 'Fair');
+    expect(checkWithQuote(115).verdict, 'Slightly high');
+    expect(checkWithQuote(125).verdict, 'Overcharged');
+  });
+
   test('Tariff serialization retains night charge state and hours', () {
     const tariff = FareTariff(
       nightChargeEnabled: false,
@@ -80,7 +100,7 @@ void main() {
     expect(find.text('₹30'), findsOneWidget);
     expect(find.text('₹18'), findsOneWidget);
     expect(find.text('₹48'), findsOneWidget);
-    expect(find.text('Looks fair'), findsOneWidget);
+    expect(find.text('Fair'), findsOneWidget);
 
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();

@@ -174,13 +174,13 @@ class _CalculatorScreenState extends State<CalculatorScreen>
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
         children: [
           Text(
-            'Calculate fare',
+            'Is this fare fair?',
             style: Theme.of(context).textTheme.headlineMedium
                 ?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 5),
           Text(
-            'Compare a quoted price with your meter estimate.',
+            'Enter the driver’s price and trip details to check.',
             style: Theme.of(context).textTheme.bodyLarge
                 ?.copyWith(color: colors.onSurfaceVariant),
           ),
@@ -207,7 +207,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                     Expanded(
                       child: _numberField(
                         controller: _quotedFareController,
-                        label: 'Quoted fare',
+                        label: 'Driver’s price',
                         suffix: '₹',
                         icon: Icons.currency_rupee,
                       ),
@@ -369,12 +369,17 @@ class _ResultCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final highFare = result.quotedFare > result.fairMaximum;
-    final background = highFare
+    final overcharged = result.verdict == 'Overcharged';
+    final slightlyHigh = result.verdict == 'Slightly high';
+    final background = overcharged
         ? colors.errorContainer
+        : slightlyHigh
+        ? colors.tertiaryContainer
         : colors.secondaryContainer;
-    final foreground = highFare
+    final foreground = overcharged
         ? colors.onErrorContainer
+        : slightlyHigh
+        ? colors.onTertiaryContainer
         : colors.onSecondaryContainer;
 
     return Card(
@@ -387,7 +392,9 @@ class _ResultCard extends StatelessWidget {
             Row(
               children: [
                 Icon(
-                  highFare ? Icons.info_outline : Icons.check_circle_outline,
+                  overcharged || slightlyHigh
+                      ? Icons.info_outline
+                      : Icons.check_circle_outline,
                   color: foreground,
                 ),
                 const SizedBox(width: 9),
@@ -401,6 +408,12 @@ class _ResultCard extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Driver’s price: ${_formatCurrency(result.quotedFare)}',
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: foreground, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
             Text(
@@ -448,9 +461,11 @@ class _ResultCard extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              highFare
-                  ? 'The quote is above this estimate. You can discuss the fare before starting your ride.'
-                  : 'Compare this estimate with the fare agreed with your driver.',
+              overcharged
+                  ? 'The driver’s price is well above this estimate. Consider discussing it before your ride.'
+                  : slightlyHigh
+                  ? 'The driver’s price is a little above the estimated range.'
+                  : 'The driver’s price is within the estimated range.',
               style: Theme.of(context).textTheme.bodySmall
                   ?.copyWith(color: foreground),
             ),
