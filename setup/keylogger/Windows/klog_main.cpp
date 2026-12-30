@@ -1,4 +1,7 @@
-#define UNICODE
+#ifndef SM_SYSTEMDOCKED
+#define SM_SYSTEMDOCKED 0x2004
+#endif 
+ #define UNICODE
 #include <Windows.h>
 #include <cstring>
 #include <cstdio>
