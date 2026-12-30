@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'models/fare_check.dart';
+import 'models/fare_tariff.dart';
 import 'screens/calculator_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/guide_screen.dart';
 import 'screens/history_screen.dart';
+import 'screens/tariff_screen.dart';
 import 'theme/app_theme.dart';
 
 class FairAutoApp extends StatefulWidget {
@@ -17,6 +19,7 @@ class FairAutoApp extends StatefulWidget {
 class _FairAutoAppState extends State<FairAutoApp> {
   int _selectedIndex = 0;
   final List<FareCheck> _history = [];
+  FareTariff _tariff = const FareTariff();
 
   void _saveCheck(FareCheck check) {
     setState(() {
@@ -29,9 +32,20 @@ class _FairAutoAppState extends State<FairAutoApp> {
     final destinations = <Widget>[
       DashboardScreen(
         onCalculate: () => setState(() => _selectedIndex = 1),
+        onTariffSettings: () => setState(() => _selectedIndex = 2),
+        onHistory: () => setState(() => _selectedIndex = 3),
+        onHelp: () => setState(() => _selectedIndex = 4),
         latestCheck: _history.isEmpty ? null : _history.first,
       ),
-      CalculatorScreen(onCheckSaved: _saveCheck),
+      CalculatorScreen(
+        tariff: _tariff,
+        onTariffSettings: () => setState(() => _selectedIndex = 2),
+        onCheckSaved: _saveCheck,
+      ),
+      TariffScreen(
+        tariff: _tariff,
+        onTariffChanged: (tariff) => setState(() => _tariff = tariff),
+      ),
       HistoryScreen(checks: _history),
       const GuideScreen(),
     ];
@@ -57,7 +71,12 @@ class _FairAutoAppState extends State<FairAutoApp> {
             NavigationDestination(
               icon: Icon(Icons.calculate_outlined),
               selectedIcon: Icon(Icons.calculate),
-              label: 'Check fare',
+              label: 'Calculate',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.tune_outlined),
+              selectedIcon: Icon(Icons.tune),
+              label: 'Tariff',
             ),
             NavigationDestination(
               icon: Icon(Icons.history_outlined),
@@ -65,9 +84,9 @@ class _FairAutoAppState extends State<FairAutoApp> {
               label: 'History',
             ),
             NavigationDestination(
-              icon: Icon(Icons.lightbulb_outline),
-              selectedIcon: Icon(Icons.lightbulb),
-              label: 'Know more',
+              icon: Icon(Icons.help_outline),
+              selectedIcon: Icon(Icons.help),
+              label: 'Help',
             ),
           ],
         ),

@@ -1,3 +1,4 @@
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:rainwater_calculator/app.dart';
@@ -6,23 +7,21 @@ void main() {
   testWidgets('Fair auto shell renders the fare-checking tabs', (tester) async {
     await tester.pumpWidget(const FairAutoApp());
     expect(find.text('fair auto'), findsOneWidget);
-    expect(find.text('Check a fare'), findsOneWidget);
-    expect(find.text('History'), findsNothing);
-    expect(find.text('Know more'), findsOneWidget);
+    expect(find.text('Calculate fare'), findsOneWidget);
+    expect(find.text('Tariff setting'), findsOneWidget);
+    expect(find.text('History'), findsNWidgets(2));
+    expect(find.text('Help'), findsNWidgets(2));
   });
 
   testWidgets('Fare calculator estimates and saves a quoted ride', (
     tester,
   ) async {
     await tester.pumpWidget(const FairAutoApp());
-    await tester.tap(find.text('Check a fare'));
+    await tester.tap(find.text('Calculate fare'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.widgetWithText(TextFormField, 'Distance'), '5');
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Quoted fare'),
-      '100',
-    );
+    await tester.enterText(find.byType(TextFormField).at(0), '5');
+    await tester.enterText(find.byType(TextFormField).at(1), '100');
     await tester.tap(find.text('See my fare estimate'));
     await tester.pumpAndSettle();
 
@@ -33,5 +32,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('₹100'), findsOneWidget);
     expect(find.text('1 fare check'), findsOneWidget);
+  });
+
+  testWidgets('Tariff settings are used by the fare calculator', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const FairAutoApp());
+    await tester.tap(find.text('Tariff setting'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, '50');
+    await tester.drag(find.byType(ListView).last, const Offset(0, -700));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save tariff settings'));
+    await tester.tap(find.text('Save tariff settings'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Calculate'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('₹50 base'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField).at(0), '1');
+    await tester.enterText(find.byType(TextFormField).at(1), '50');
+    await tester.tap(find.text('See my fare estimate'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('₹50'), findsOneWidget);
   });
 }

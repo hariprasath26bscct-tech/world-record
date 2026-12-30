@@ -1,10 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/fare_check.dart';
+import '../models/fare_tariff.dart';
 
 class CalculatorScreen extends StatefulWidget {
-  const CalculatorScreen({super.key, required this.onCheckSaved});
+  const CalculatorScreen({
+    super.key,
+    required this.tariff,
+    required this.onTariffSettings,
+    required this.onCheckSaved,
+  });
 
+  final FareTariff tariff;
+  final VoidCallback onTariffSettings;
   final ValueChanged<FareCheck> onCheckSaved;
 
   @override
@@ -15,9 +23,6 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   final _formKey = GlobalKey<FormState>();
   final _distanceController = TextEditingController();
   final _quotedFareController = TextEditingController();
-  final _baseFareController = TextEditingController(text: '30');
-  final _includedKmController = TextEditingController(text: '1.5');
-  final _perKmController = TextEditingController(text: '18');
   bool _isNightRide = false;
   FareCheck? _result;
 
@@ -25,23 +30,16 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   void dispose() {
     _distanceController.dispose();
     _quotedFareController.dispose();
-    _baseFareController.dispose();
-    _includedKmController.dispose();
-    _perKmController.dispose();
     super.dispose();
   }
 
   double? _readNumber(TextEditingController controller) =>
       double.tryParse(controller.text.trim());
 
-  String? _validatePositive(String? value, {bool allowZero = false}) {
+  String? _validatePositive(String? value) {
     final number = double.tryParse(value?.trim() ?? '');
-    if (number == null ||
-        !number.isFinite ||
-        (allowZero ? number < 0 : number <= 0)) {
-      return allowZero
-          ? 'Enter zero or a positive number'
-          : 'Enter a number greater than zero';
+    if (number == null || !number.isFinite || number <= 0) {
+      return 'Enter a number greater than zero';
     }
     return null;
   }
@@ -51,16 +49,18 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
 
     final distance = _readNumber(_distanceController)!;
     final quotedFare = _readNumber(_quotedFareController)!;
-    final baseFare = _readNumber(_baseFareController)!;
-    final includedKm = _readNumber(_includedKmController)!;
-    final perKm = _readNumber(_perKmController)!;
-    final fare =
-        baseFare +
-        (distance > includedKm ? (distance - includedKm) * perKm : 0);
+    final tariff = widget.tariff;
+    final meterFare =
+        tariff.baseFare +
+        (distance > tariff.includedKm
+            ? (distance - tariff.includedKm) * tariff.perKm
+            : 0);
     final result = FareCheck(
       distanceKm: distance,
       quotedFare: quotedFare,
-      estimatedFare: fare * (_isNightRide ? 1.2 : 1),
+      estimatedFare:
+          meterFare *
+          (_isNightRide ? 1 + tariff.nightSurchargePercent / 100 : 1),
       isNightRide: _isNightRide,
       checkedAt: DateTime.now(),
     );
@@ -72,18 +72,19 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final tariff = widget.tariff;
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
         children: [
           Text(
-            'Check a fare',
+            'Calculate fare',
             style: Theme.of(context).textTheme.headlineMedium
                 ?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 5),
           Text(
-            'A quick estimate for your ride.',
+            'Compare a quoted price with your meter estimate.',
             style: Theme.of(context).textTheme.bodyLarge
                 ?.copyWith(color: colors.onSurfaceVariant),
           ),
@@ -116,45 +117,26 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 24),
-                _SectionHeading(icon: Icons.speed, title: 'Meter rates'),
-                const SizedBox(height: 5),
-                Text(
-                  'Sample rates — change these to your local meter.',
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: colors.onSurfaceVariant),
-                ),
-                const SizedBox(height: 12),
-                _numberField(
-                  controller: _baseFareController,
-                  label: 'Base fare',
-                  suffix: '₹',
-                  icon: Icons.flag_outlined,
-                  allowZero: true,
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _numberField(
-                        controller: _includedKmController,
-                        label: 'Included distance',
-                        suffix: 'km',
-                        icon: Icons.straighten,
-                        allowZero: true,
-                      ),
+                const SizedBox(height: 22),
+                Card(
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 15),
+                    leading: Icon(Icons.speed, color: colors.primary),
+                    title: const Text(
+                      'Your tariff',
+                      style: TextStyle(fontWeight: FontWeight.w700),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _numberField(
-                        controller: _perKmController,
-                        label: 'Each extra km',
-                        suffix: '₹',
-                        icon: Icons.add_road,
-                        allowZero: true,
-                      ),
+                    subtitle: Text(
+                      '₹${tariff.baseFare.toStringAsFixed(0)} base · '
+                      '${tariff.includedKm.toStringAsFixed(1)} km included · '
+                      '₹${tariff.perKm.toStringAsFixed(0)}/km extra',
                     ),
-                  ],
+                    trailing: IconButton(
+                      tooltip: 'Edit tariff setting',
+                      onPressed: widget.onTariffSettings,
+                      icon: const Icon(Icons.edit_outlined),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Card(
@@ -168,7 +150,10 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                       'Night ride',
                       style: TextStyle(fontWeight: FontWeight.w600),
                     ),
-                    subtitle: const Text('Adds a 20% estimate surcharge'),
+                    subtitle: Text(
+                      'Adds ${tariff.nightSurchargePercent.toStringAsFixed(0)}% '
+                      'surcharge to the estimate',
+                    ),
                     value: _isNightRide,
                     onChanged: (value) => setState(() => _isNightRide = value),
                   ),
@@ -208,7 +193,6 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     required String label,
     required String suffix,
     required IconData icon,
-    bool allowZero = false,
   }) {
     return TextFormField(
       controller: controller,
@@ -220,7 +204,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
         filled: true,
       ),
-      validator: (value) => _validatePositive(value, allowZero: allowZero),
+      validator: _validatePositive,
       onChanged: (_) {
         if (_result != null) setState(() => _result = null);
       },

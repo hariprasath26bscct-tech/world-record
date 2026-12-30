@@ -1,0 +1,221 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../models/fare_tariff.dart';
+
+class TariffScreen extends StatefulWidget {
+  const TariffScreen({
+    super.key,
+    required this.tariff,
+    required this.onTariffChanged,
+  });
+
+  final FareTariff tariff;
+  final ValueChanged<FareTariff> onTariffChanged;
+
+  @override
+  State<TariffScreen> createState() => _TariffScreenState();
+}
+
+class _TariffScreenState extends State<TariffScreen> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _baseFareController;
+  late final TextEditingController _includedKmController;
+  late final TextEditingController _perKmController;
+  late final TextEditingController _nightSurchargeController;
+
+  @override
+  void initState() {
+    super.initState();
+    _baseFareController = TextEditingController(
+      text: _format(widget.tariff.baseFare),
+    );
+    _includedKmController = TextEditingController(
+      text: _format(widget.tariff.includedKm),
+    );
+    _perKmController = TextEditingController(
+      text: _format(widget.tariff.perKm),
+    );
+    _nightSurchargeController = TextEditingController(
+      text: _format(widget.tariff.nightSurchargePercent),
+    );
+  }
+
+  @override
+  void dispose() {
+    _baseFareController.dispose();
+    _includedKmController.dispose();
+    _perKmController.dispose();
+    _nightSurchargeController.dispose();
+    super.dispose();
+  }
+
+  String _format(double value) =>
+      value == value.roundToDouble() ? value.toStringAsFixed(0) : '$value';
+
+  String? _validateAmount(String? value) {
+    final number = double.tryParse(value?.trim() ?? '');
+    if (number == null || !number.isFinite || number < 0) {
+      return 'Enter zero or a positive number';
+    }
+    return null;
+  }
+
+  void _saveTariff() {
+    if (!_formKey.currentState!.validate()) return;
+    widget.onTariffChanged(
+      FareTariff(
+        baseFare: double.parse(_baseFareController.text.trim()),
+        includedKm: double.parse(_includedKmController.text.trim()),
+        perKm: double.parse(_perKmController.text.trim()),
+        nightSurchargePercent: double.parse(
+          _nightSurchargeController.text.trim(),
+        ),
+      ),
+    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Tariff settings saved')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+        children: [
+          Text(
+            'Tariff setting',
+            style: Theme.of(context).textTheme.headlineMedium
+                ?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Set the meter rates used for your fare estimates.',
+            style: Theme.of(context).textTheme.bodyLarge
+                ?.copyWith(color: colors.onSurfaceVariant),
+          ),
+          const SizedBox(height: 22),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: colors.tertiaryContainer,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.info_outline, color: colors.onTertiaryContainer),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Rates vary by city. Enter your local meter values; the sample defaults are not official rates.',
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: colors.onTertiaryContainer),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          Form(
+            key: _formKey,
+            child: Column(
+              children: [
+                _TariffField(
+                  controller: _baseFareController,
+                  label: 'Base fare',
+                  helper: 'Starting fare for the included distance',
+                  suffix: '₹',
+                  icon: Icons.flag_outlined,
+                  validator: _validateAmount,
+                ),
+                const SizedBox(height: 13),
+                _TariffField(
+                  controller: _includedKmController,
+                  label: 'Included distance',
+                  helper: 'Distance covered by the base fare',
+                  suffix: 'km',
+                  icon: Icons.straighten,
+                  validator: _validateAmount,
+                ),
+                const SizedBox(height: 13),
+                _TariffField(
+                  controller: _perKmController,
+                  label: 'Each extra kilometre',
+                  helper:
+                      'Charge for each kilometre after the included distance',
+                  suffix: '₹ / km',
+                  icon: Icons.add_road,
+                  validator: _validateAmount,
+                ),
+                const SizedBox(height: 13),
+                _TariffField(
+                  controller: _nightSurchargeController,
+                  label: 'Night surcharge',
+                  helper: 'Optional percentage added to the estimate',
+                  suffix: '%',
+                  icon: Icons.nightlight_outlined,
+                  validator: (value) {
+                    final error = _validateAmount(value);
+                    if (error != null) return error;
+                    if (double.parse(value!.trim()) > 100) {
+                      return 'Enter a value no greater than 100%';
+                    }
+                    return null;
+                  },
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          SizedBox(
+            height: 54,
+            child: FilledButton.icon(
+              onPressed: _saveTariff,
+              icon: const Icon(Icons.save_outlined),
+              label: const Text(
+                'Save tariff settings',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TariffField extends StatelessWidget {
+  const _TariffField({
+    required this.controller,
+    required this.label,
+    required this.helper,
+    required this.suffix,
+    required this.icon,
+    required this.validator,
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final String helper;
+  final String suffix;
+  final IconData icon;
+  final FormFieldValidator<String> validator;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextFormField(
+      controller: controller,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: InputDecoration(
+        labelText: label,
+        helperText: helper,
+        suffixText: suffix,
+        prefixIcon: Icon(icon),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+        filled: true,
+      ),
+      validator: validator,
+    );
+  }
+}

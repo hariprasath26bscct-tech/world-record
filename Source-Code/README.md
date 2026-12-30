@@ -1,20 +1,14 @@
-# Source-Code/
+# fair auto
 
-The Flutter application lives here. All `flutter` commands run from this folder.
+The Flutter app helps passengers compare an auto-rickshaw fare quote with an estimated meter fare.
+
+## Run the app
 
 ```powershell
-cd Source-Code
 flutter pub get
-flutter run -d chrome --web-port=8080
-flutter run            # Android device / emulator
-flutter build apk --release
+flutter run
 ```
 
-## Starting a new project here
+The home screen links to fare calculation, tariff settings, recent checks, and ride guidance. Update the sample base fare, included distance, per-kilometre charge, and night surcharge to match local rates. Recent checks and tariff settings are kept in memory while the app is open.
 
-If this folder is empty, scaffold the app in place:
-
-```powershell
-flutter create . --project-name <your_app> --org com.example --platforms=android,web
-```
-
+All rates are examples and are not official fare guidance.
