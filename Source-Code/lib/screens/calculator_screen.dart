@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:speech_to_text/speech_to_text.dart' as speech;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/fare_check.dart';
 import '../models/fare_tariff.dart';
@@ -359,6 +360,46 @@ class _CalculatorScreenState extends State<CalculatorScreen>
         ),
       ),
     );
+  }
+
+  Future<void> _shareEstimateOnWhatsApp() async {
+    final result = _result;
+    if (result == null) return;
+
+    final message = [
+      'Fair Auto fare estimate',
+      'Distance: ${result.distanceKm.toStringAsFixed(2)} km',
+      'Estimated total: ${_formatCurrency(result.estimatedFare)}',
+      'Driver’s price: ${_formatCurrency(result.quotedFare)}',
+      'Verdict: ${result.verdict}',
+      'Fare breakdown:',
+      'Base: ${_formatCurrency(result.baseFare)}',
+      'Distance: ${_formatCurrency(result.distanceFare)}',
+      'Night: ${_formatCurrency(result.nightCharge)}',
+      'Waiting: ${_formatCurrency(result.waitingCharge)}',
+      if (result.passengerCount > 1)
+        'Per person (${result.passengerCount} passengers): '
+            '${_formatCurrency(result.estimatedFarePerPerson)}',
+      'Checked: ${result.checkedAt.toLocal()}',
+    ].join('\n');
+    final whatsappUri = Uri.https('wa.me', '/', {'text': message});
+    try {
+      final opened = await launchUrl(
+        whatsappUri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!opened) {
+        throw Exception('Could not open WhatsApp to share the fare.');
+      }
+    } on Exception catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.toString().replaceFirst('Exception: ', '')),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _startVoiceInput(TextEditingController controller) async {
@@ -924,6 +965,16 @@ class _CalculatorScreenState extends State<CalculatorScreen>
           if (_result != null) ...[
             const SizedBox(height: 20),
             _ResultCard(result: _result!),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: OutlinedButton.icon(
+                onPressed: _shareEstimateOnWhatsApp,
+                icon: const Icon(Icons.share_outlined),
+                label: const Text('Share fare estimate on WhatsApp'),
+              ),
+            ),
           ],
           const SizedBox(height: 16),
           Text(

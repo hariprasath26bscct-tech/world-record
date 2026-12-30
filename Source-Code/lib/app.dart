@@ -50,9 +50,9 @@ class _FairAutoAppState extends State<FairAutoApp> {
       if (historyData != null && historyData is! List<dynamic>) {
         throw const FormatException('Saved trip history is invalid.');
       }
-      final history = historyData == null
-          ? <FareCheck>[]
-          : historyData.map((item) {
+      final List<FareCheck> history = historyData == null
+          ? []
+          : historyData.map<FareCheck>((item) {
               if (item is! Map<String, dynamic>) {
                 throw const FormatException('Saved trip record is invalid.');
               }

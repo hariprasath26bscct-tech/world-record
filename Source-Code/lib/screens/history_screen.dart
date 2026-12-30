@@ -76,10 +76,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 localDate.month == month.month;
           })
           .fold<double>(0, (sum, check) => sum + check.quotedFare);
-      return _MonthlySpend(
-        label: _monthLabels[month.month - 1],
-        total: total,
-      );
+      return _MonthlySpend(label: _monthLabels[month.month - 1], total: total);
     });
   }
 
@@ -134,9 +131,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
         children: [
           Text(
             'Your trips',
-            style: Theme.of(
-              context,
-            ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
+            style: Theme.of(context).textTheme.headlineMedium
+                ?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
           if (widget.checks.isNotEmpty) ...[
@@ -148,15 +144,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   children: [
                     Text(
                       'Monthly auto spending',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+                      style: Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w800),
                     ),
                     Text(
                       'Amount paid · last 6 months',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: colors.onSurfaceVariant),
                     ),
                     const SizedBox(height: 10),
                     for (final month in monthlySpending)
@@ -233,39 +227,31 @@ class _HistoryScreenState extends State<HistoryScreen> {
           if (widget.checks.isEmpty) ...[
             Text(
               'Fare checks you save will appear here.',
-              style: Theme.of(
-                context,
-              ).textTheme.bodyLarge?.copyWith(color: colors.onSurfaceVariant),
+              style: Theme.of(context).textTheme.bodyLarge
+                  ?.copyWith(color: colors.onSurfaceVariant),
             ),
             const SizedBox(height: 28),
-            Icon(
-              Icons.receipt_long_outlined,
-              size: 64,
-              color: colors.primary,
-            ),
+            Icon(Icons.receipt_long_outlined, size: 64, color: colors.primary),
             const SizedBox(height: 12),
             Center(
               child: Text(
                 'No trips yet',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
           ] else if (filteredChecks.isEmpty) ...[
             Text(
               'No trips match your search.',
-              style: Theme.of(
-                context,
-              ).textTheme.bodyLarge?.copyWith(color: colors.onSurfaceVariant),
+              style: Theme.of(context).textTheme.bodyLarge
+                  ?.copyWith(color: colors.onSurfaceVariant),
             ),
           ] else ...[
             Text(
               '${filteredChecks.length} '
               '${filteredChecks.length == 1 ? 'trip' : 'trips'}',
-              style: Theme.of(
-                context,
-              ).textTheme.bodyLarge?.copyWith(color: colors.onSurfaceVariant),
+              style: Theme.of(context).textTheme.bodyLarge
+                  ?.copyWith(color: colors.onSurfaceVariant),
             ),
             const SizedBox(height: 12),
             for (final check in filteredChecks) ...[
@@ -294,21 +280,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     '${_formatDate(check.checkedAt)}',
                   ),
                   isThreeLine: true,
-                  trailing: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        _formatCurrency(check.quotedFare),
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                      IconButton(
-                        tooltip: 'Delete trip record',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => _confirmDelete(check),
-                        icon: const Icon(Icons.delete_outline),
-                      ),
-                    ],
+                  trailing: IconButton(
+                    tooltip: 'Delete trip record',
+                    onPressed: () => _confirmDelete(check),
+                    icon: const Icon(Icons.delete_outline),
                   ),
                 ),
               ),

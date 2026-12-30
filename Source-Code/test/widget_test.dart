@@ -66,6 +66,11 @@ void main() {
 
     expect(check.estimatedFarePerPerson, 30);
     expect(check.quotedFarePerPerson, 20);
+    final restored = FareCheck.fromJson(check.toJson());
+    expect(restored.distanceKm, check.distanceKm);
+    expect(restored.estimatedFare, check.estimatedFare);
+    expect(restored.quotedFare, check.quotedFare);
+    expect(restored.passengerCount, 3);
   });
 
   test('Tariff serialization retains night charge state and hours', () {
@@ -233,12 +238,51 @@ void main() {
     expect(find.text('₹48'), findsOneWidget);
     expect(find.text('₹0 (0.0%) matches estimate'), findsOneWidget);
     expect(find.text('Fair'), findsOneWidget);
-
-    await tester.tap(find.text('History'));
+    await tester.drag(find.byType(ListView).first, const Offset(0, -900));
     await tester.pumpAndSettle();
+    expect(find.text('Share fare estimate on WhatsApp'), findsOneWidget);
+
+    await tester.tap(find.text('History').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('₹48 paid'), findsOneWidget);
+    expect(find.textContaining('2.50 km · ₹48 estimated'), findsOneWidget);
+    expect(find.text('Monthly auto spending'), findsOneWidget);
     expect(find.text('₹48'), findsOneWidget);
-    expect(find.textContaining('2.5 km · ₹48 estimated'), findsOneWidget);
-    expect(find.text('1 fare check'), findsOneWidget);
+    expect(find.text('1 trip'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const FairAutoApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('History').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('₹48 paid'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).last, '2.5');
+    await tester.pumpAndSettle();
+    expect(find.text('1 trip'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'no matching trip');
+    await tester.pumpAndSettle();
+    expect(find.text('No trips match your search.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).last, '');
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).last, const Offset(0, -450));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('Delete trip record'));
+    await tester.tap(find.byTooltip('Delete trip record'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('No trips yet'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const FairAutoApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('History').last);
+    await tester.pumpAndSettle();
+    expect(find.text('No trips yet'), findsOneWidget);
   });
 
   testWidgets('Fare inputs report empty, zero, and negative values', (

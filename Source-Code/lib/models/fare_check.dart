@@ -65,7 +65,9 @@ class FareCheck {
     }
     final isNightRide = json['isNightRide'];
     if (isNightRide is! bool) {
-      throw const FormatException('Saved trip record has invalid night status.');
+      throw const FormatException(
+        'Saved trip record has invalid night status.',
+      );
     }
     final passengerCountValue = json['passengerCount'] ?? 1;
     if (passengerCountValue is! int ||
