@@ -38,15 +38,21 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   final _distanceController = TextEditingController();
   final _quotedFareController = TextEditingController();
   final _waitingMinutesController = TextEditingController(text: '0');
+  final Stopwatch _waitingStopwatch = Stopwatch();
   bool _isNightRide = false;
   bool _hasManualNightOverride = false;
+  bool _hasWaitingTimerStarted = false;
+  bool _isWaitingTimerRunning = false;
   Timer? _nightChargeTimer;
+  Timer? _waitingTimer;
+  double _waitingBaseMinutes = 0;
   FareCheck? _result;
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _nightChargeTimer?.cancel();
+    _waitingTimer?.cancel();
     _distanceController.dispose();
     _quotedFareController.dispose();
     _waitingMinutesController.dispose();
@@ -101,9 +107,80 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     }
   }
 
+  double get _waitingMinutes {
+    if (!_hasWaitingTimerStarted) {
+      return _readNumber(_waitingMinutesController)!;
+    }
+    return _waitingBaseMinutes +
+        _waitingStopwatch.elapsedMilliseconds / Duration.millisecondsPerMinute;
+  }
+
+  String _formatTimer(Duration elapsed) {
+    final hours = elapsed.inHours.toString().padLeft(2, '0');
+    final minutes = elapsed.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final seconds = elapsed.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$hours:$minutes:$seconds';
+  }
+
+  void _startWaitingTimer() {
+    if (!_hasWaitingTimerStarted) {
+      _waitingBaseMinutes = _readNumber(_waitingMinutesController)!;
+      _waitingStopwatch.reset();
+      _hasWaitingTimerStarted = true;
+    }
+    FocusScope.of(context).unfocus();
+    _waitingStopwatch.start();
+    _waitingTimer?.cancel();
+    _waitingTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() {
+        _syncWaitingMinutesField();
+        _result = null;
+      });
+    });
+    setState(() => _isWaitingTimerRunning = true);
+  }
+
+  void _pauseWaitingTimer() {
+    _waitingStopwatch.stop();
+    _waitingTimer?.cancel();
+    setState(() {
+      _isWaitingTimerRunning = false;
+      _syncWaitingMinutesField();
+      _result = null;
+    });
+  }
+
+  void _resetWaitingTimer() {
+    _waitingTimer?.cancel();
+    _waitingStopwatch
+      ..stop()
+      ..reset();
+    setState(() {
+      _hasWaitingTimerStarted = false;
+      _isWaitingTimerRunning = false;
+      _waitingBaseMinutes = 0;
+      _waitingMinutesController.text = '0';
+      _result = null;
+    });
+  }
+
+  void _syncWaitingMinutesField() {
+    final minutes = _waitingMinutes;
+    final text = minutes.toStringAsFixed(3);
+    _waitingMinutesController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
   void _resetTripDetails() {
     FocusScope.of(context).unfocus();
     _formKey.currentState?.reset();
+    _waitingTimer?.cancel();
+    _waitingStopwatch
+      ..stop()
+      ..reset();
     _distanceController.clear();
     _quotedFareController.clear();
     _waitingMinutesController.text = '0';
@@ -111,6 +188,9 @@ class _CalculatorScreenState extends State<CalculatorScreen>
       _result = null;
       _hasManualNightOverride = false;
       _isNightRide = _automaticNightChargeValue();
+      _hasWaitingTimerStarted = false;
+      _isWaitingTimerRunning = false;
+      _waitingBaseMinutes = 0;
     });
   }
 
@@ -132,7 +212,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
 
     final distance = _readNumber(_distanceController)!;
     final quotedFare = _readNumber(_quotedFareController)!;
-    final waitingMinutes = _readNumber(_waitingMinutesController)!;
+    final waitingMinutes = _waitingMinutes;
     final tariff = widget.tariff;
     final baseFare = tariff.minimumFare;
     final distanceFare = distance > tariff.includedKm
@@ -228,6 +308,57 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                   suffix: 'min',
                   icon: Icons.hourglass_bottom,
                   allowZero: true,
+                  readOnly: _hasWaitingTimerStarted,
+                ),
+                const SizedBox(height: 8),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      children: [
+                        Icon(Icons.timer_outlined, color: colors.primary),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Waiting timer',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              Text(
+                                _formatTimer(_waitingStopwatch.elapsed),
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Reset waiting timer',
+                          onPressed: _resetWaitingTimer,
+                          icon: const Icon(Icons.restart_alt),
+                        ),
+                        FilledButton.tonalIcon(
+                          onPressed: _isWaitingTimerRunning
+                              ? _pauseWaitingTimer
+                              : _startWaitingTimer,
+                          icon: Icon(
+                            _isWaitingTimerRunning
+                                ? Icons.pause
+                                : Icons.play_arrow,
+                          ),
+                          label: Text(
+                            _isWaitingTimerRunning
+                                ? 'Pause'
+                                : _hasWaitingTimerStarted
+                                ? 'Resume'
+                                : 'Start',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 22),
                 Card(
@@ -324,9 +455,11 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     required String suffix,
     required IconData icon,
     bool allowZero = false,
+    bool readOnly = false,
   }) {
     return TextFormField(
       controller: controller,
+      readOnly: readOnly,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       decoration: InputDecoration(
         labelText: label,
