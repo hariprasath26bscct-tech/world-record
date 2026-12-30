@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -127,6 +129,67 @@ void main() {
     expect(find.text('தமிழ்'), findsOneWidget);
   });
 
+  testWidgets('Help explains the fare formula and estimate limitations', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const FairAutoApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Help').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('How the fare is estimated'), findsOneWidget);
+    expect(
+      find.textContaining(
+        'Estimated total = base + distance + waiting + night',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('only an estimate'), findsOneWidget);
+    expect(
+      find.textContaining('not a guaranteed or official fare'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Fare calculation and history work with networking disabled', (
+    tester,
+  ) async {
+    final previousOverrides = HttpOverrides.current;
+    HttpOverrides.global = _OfflineHttpOverrides();
+    try {
+      await tester.pumpWidget(const FairAutoApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Calculate fare'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextFormField).at(0), '1');
+      await tester.enterText(find.byType(TextFormField).at(1), '50');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView).first, const Offset(0, -900));
+      await tester.pumpAndSettle();
+      final nightChargeSwitch = find.widgetWithText(
+        SwitchListTile,
+        'Night charge',
+      );
+      if (tester.widget<SwitchListTile>(nightChargeSwitch).value) {
+        await tester.tap(find.text('Night charge'));
+        await tester.pumpAndSettle();
+      }
+      await tester.ensureVisible(find.text('See my fare estimate'));
+      await tester.tap(find.text('See my fare estimate'));
+      await tester.pumpAndSettle();
+      expect(find.text('Fare breakdown'), findsOneWidget);
+
+      await tester.tap(find.text('History').last);
+      await tester.pumpAndSettle();
+      expect(find.text('1 trip'), findsOneWidget);
+      expect(find.textContaining('1.00 km'), findsOneWidget);
+    } finally {
+      HttpOverrides.global = previousOverrides;
+    }
+  });
+
   testWidgets('Live drive screen updates the large fare and shows SOS', (
     tester,
   ) async {
@@ -189,6 +252,7 @@ void main() {
       await tester.tap(find.text('Night charge'));
       await tester.pumpAndSettle();
     }
+
     await tester.ensureVisible(find.text('See my fare estimate'));
     await tester.tap(find.text('See my fare estimate'));
     await tester.pumpAndSettle();
@@ -516,4 +580,11 @@ void main() {
       isFalse,
     );
   });
+}
+
+class _OfflineHttpOverrides extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    throw const SocketException('Network disabled for offline test.');
+  }
 }

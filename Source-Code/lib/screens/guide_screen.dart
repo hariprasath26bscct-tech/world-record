@@ -23,6 +23,18 @@ class GuideScreen extends StatelessWidget {
           ),
           const SizedBox(height: 22),
           _TipCard(
+            icon: Icons.calculate_outlined,
+            title: 'How the fare is estimated',
+            description:
+                'Base = minimum fare\n'
+                'Distance = max(0, trip km − included km) × rate per km\n'
+                'Waiting = waiting minutes × waiting rate\n'
+                'Night = night-charge percentage × (base + distance + waiting), '
+                'when night charge is enabled\n'
+                'Estimated total = base + distance + waiting + night',
+          ),
+          const SizedBox(height: 10),
+          _TipCard(
             icon: Icons.speed,
             title: 'Check the meter',
             description: 'Ask whether the meter is in use and confirm it starts from the correct base fare.',
@@ -59,7 +71,11 @@ class GuideScreen extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Fair auto provides an approximate comparison, not a regulated fare or a substitute for local transport rules.',
+                    'Every result is only an estimate, not a guaranteed or '
+                    'official fare. The actual amount can differ because of '
+                    'route choice, traffic, local rules, meter rates, or agreed '
+                    'extra charges. Check your local tariff and agree on the '
+                    'fare with the driver.',
                     style: Theme.of(context).textTheme.bodyMedium
                         ?.copyWith(color: colors.onTertiaryContainer),
                   ),

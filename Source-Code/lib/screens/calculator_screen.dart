@@ -690,7 +690,15 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                     label: const Text('Choose pickup & drop on map'),
                   ),
                 ),
-                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 8),
+                  child: Text(
+                    'Map routing needs internet. Manual distance, fare checks, '
+                    'and saved history work offline.',
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: colors.onSurfaceVariant),
+                  ),
+                ),
                 const Text(
                   'Split between passengers',
                   style: TextStyle(fontWeight: FontWeight.w700),
