@@ -101,7 +101,8 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                     Expanded(
                       child: _numberField(
                         controller: _distanceController,
-                        label: 'Distance',
+                        label: 'Distance (km)',
+                        hint: 'e.g. 2.5',
                         suffix: 'km',
                         icon: Icons.near_me_outlined,
                       ),
@@ -191,6 +192,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   Widget _numberField({
     required TextEditingController controller,
     required String label,
+    String? hint,
     required String suffix,
     required IconData icon,
   }) {
@@ -199,6 +201,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       decoration: InputDecoration(
         labelText: label,
+        hintText: hint,
         suffixText: suffix,
         prefixIcon: Icon(icon, size: 20),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),

@@ -20,17 +20,18 @@ void main() {
     await tester.tap(find.text('Calculate fare'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextFormField).at(0), '5');
-    await tester.enterText(find.byType(TextFormField).at(1), '100');
+    await tester.enterText(find.byType(TextFormField).at(0), '2.5');
+    await tester.enterText(find.byType(TextFormField).at(1), '48');
     await tester.tap(find.text('See my fare estimate'));
     await tester.pumpAndSettle();
 
-    expect(find.text('₹93'), findsOneWidget);
+    expect(find.text('₹48'), findsOneWidget);
     expect(find.text('Looks fair'), findsOneWidget);
 
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();
-    expect(find.text('₹100'), findsOneWidget);
+    expect(find.text('₹48'), findsOneWidget);
+    expect(find.textContaining('2.5 km · ₹48 estimated'), findsOneWidget);
     expect(find.text('1 fare check'), findsOneWidget);
   });
 
